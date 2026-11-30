@@ -190,11 +190,16 @@ export default function History() {
         />
       )}
       <h2>Completed recipes</h2>
-      {loading && <p role="status">Loading history…</p>}
+      {loading && (
+        <p role="status" className="recipe-state">
+          Loading history…
+        </p>
+      )}
       {error && (
-        <div role="alert">
+        <div role="alert" className="recipe-state">
           <p>{error}</p>
           <button
+            className="secondary-button"
             type="button"
             onClick={() => {
               setLoading(true);
@@ -211,7 +216,7 @@ export default function History() {
           <section className="recipe-section" key={title}>
             <h2>{title}</h2>
             {recipes.length === 0 ? (
-              <p>No completed recipes.</p>
+              <p className="recipe-state">No completed recipes.</p>
             ) : (
               <div className="recipe-grid">
                 {recipes.map((item, index) => {
@@ -273,7 +278,7 @@ export default function History() {
         <section
           ref={reviewPanel}
           tabIndex={-1}
-          className="history-review"
+          className="history-review panel"
           aria-label="Review a past recipe"
         >
           <button
@@ -298,11 +303,16 @@ export default function History() {
       >
         <h2 id="generated-recipes-heading">Previously generated recipes</h2>
         <p>Your latest 100 recipe suggestions, newest first.</p>
-        {generatedLoading && <p role="status">Loading generated recipes…</p>}
+        {generatedLoading && (
+          <p role="status" className="recipe-state">
+            Loading generated recipes…
+          </p>
+        )}
         {generatedError && (
-          <div role="alert">
+          <div role="alert" className="recipe-state">
             <p>{generatedError}</p>
             <button
+              className="secondary-button"
               type="button"
               onClick={() => {
                 setGeneratedLoading(true);
@@ -355,7 +365,7 @@ export default function History() {
               )}
             </>
           ) : (
-            <p>
+            <p className="recipe-state">
               No generated recipes yet. Choose “Show me a recipe!” on Home to
               get started.
             </p>

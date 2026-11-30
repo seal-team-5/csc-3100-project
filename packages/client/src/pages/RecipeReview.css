@@ -1,3 +1,8 @@
+.recipe-review > h3 {
+  font-size: 16px;
+  margin: 0 0 12px;
+}
+
 .review-form {
   display: flex;
   flex-direction: column;
@@ -6,19 +11,9 @@
   margin-top: 16px;
   font-size: 14px;
 }
-.review-form h2 {
-  font-size: 18px;
-}
-.review-form input:not([type='radio']),
-.review-form textarea {
-  width: 100%;
-  padding: 10px;
-  border: 1px solid var(--recipe-border);
-  border-radius: 8px;
-  font: inherit;
-}
-.review-form input[readonly] {
-  background: var(--recipe-surface);
+.review-form h4,
+.review-form p {
+  margin: 0;
 }
 .review-rating {
   border: 0;
@@ -48,10 +43,10 @@
   margin: 0;
   cursor: pointer;
 }
-.review-star:focus-within {
-  outline: 3px solid #536bc5;
-  outline-offset: 3px;
-  border-radius: 4px;
+.review-star:has(input:focus-visible) {
+  outline: 3px solid var(--recipe-focus);
+  outline-offset: 4px;
+  border-radius: var(--recipe-radius-sm);
 }
 .review-stars > span {
   margin-left: 8px;
@@ -67,7 +62,7 @@
 }
 .review-list li {
   padding: 12px 0;
-  border-bottom: 1px solid var(--recipe-border, #ddd);
+  border-bottom: 1px solid var(--recipe-border);
 }
 .review-list p {
   margin: 6px 0;
@@ -78,28 +73,5 @@
 }
 .review-list time {
   font-size: 12px;
-  color: #606875;
-}
-.review-form [role='alert'] {
-  color: #a42323;
-}
-.history-review {
-  margin-top: 16px;
-  padding: 16px;
-  border: 1px solid var(--recipe-border, #ddd);
-  border-radius: 8px;
-}
-.history-recipe {
-  margin-bottom: 12px;
-}
-.history-recipe > button {
-  margin-top: 8px;
-}
-.history-completed-date {
-  margin: 10px 0 0;
-  font-size: 12px;
-  color: #606875;
-}
-.history-unavailable {
-  padding: 16px;
+  color: var(--recipe-muted);
 }

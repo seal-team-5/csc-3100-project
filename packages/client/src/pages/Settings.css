@@ -1,36 +1,50 @@
 .settings-page {
   max-width: 800px;
   margin: 0 auto;
-  padding: 1.5rem;
 }
+
 .settings-header {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: flex-start;
-  gap: 1rem;
-  margin-bottom: 1rem;
+  gap: 16px;
+  margin-bottom: 16px;
 }
+
+.settings-header h1 {
+  margin-bottom: 4px;
+}
+
+.settings-header p,
+.settings-card > p {
+  color: var(--recipe-muted);
+}
+
+.settings-header p {
+  margin: 0;
+}
+
 .settings-card {
-  margin: 1rem 0;
+  margin: 16px 0;
 }
+
+.settings-card h2 {
+  margin-top: 0;
+}
+
+.settings-card > :last-child {
+  margin-bottom: 0;
+}
+
 .settings-field {
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
-  margin: 0.75rem 0;
-}
-.settings-field input,
-.settings-field select {
-  padding: 0.5rem;
+  gap: 4px;
+  margin: 12px 0;
   max-width: 420px;
 }
-.settings-filter-group {
-  border: none;
-  padding: 0;
-  margin: 1rem 0;
-}
-.settings-filter-options {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
+
+.settings-card .filter-group + .filter-group {
+  margin-top: 16px;
 }

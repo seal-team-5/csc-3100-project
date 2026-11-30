@@ -77,10 +77,10 @@ export default function Favorites() {
     <section className="favorites-page">
       <h1>Favorite Recipes</h1>
 
-      {message && <p>{message}</p>}
+      {message && <p className="recipe-state">{message}</p>}
 
       {!message && favoriteRecipes.length === 0 && (
-        <p>You have not saved any recipes yet.</p>
+        <p className="recipe-state">You have not saved any recipes yet.</p>
       )}
 
       <div className="recipe-grid">

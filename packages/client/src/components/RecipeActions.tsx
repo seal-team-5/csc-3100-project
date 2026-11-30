@@ -111,6 +111,7 @@ export default function RecipeActions({
           <label className="status-select">
             <span>Status</span>
             <select
+              className="form-control"
               disabled={savingProgress}
               value={status ?? 'none'}
               onChange={(event) =>

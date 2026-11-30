@@ -199,7 +199,7 @@ export default function RecipeFinder({ username }: { username?: string }) {
   };
 
   return (
-    <section className="home-page">
+    <section>
       {historyError && <p role="status">{historyError}</p>}
       <div className="home-intro">
         <h1>
@@ -214,7 +214,7 @@ export default function RecipeFinder({ username }: { username?: string }) {
           Show me a recipe!
         </button>
       </div>
-      <section className="filter-panel" aria-labelledby="filter-heading">
+      <section className="panel" aria-labelledby="filter-heading">
         <div className="filter-panel-header">
           <div>
             <h2 id="filter-heading">Preferences</h2>
@@ -269,6 +269,7 @@ export default function RecipeFinder({ username }: { username?: string }) {
           <label className="filter-search">
             Search filters
             <input
+              className="form-control"
               type="search"
               value={filterSearch}
               onChange={(event) => setFilterSearch(event.target.value)}
