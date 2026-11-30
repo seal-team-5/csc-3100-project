@@ -232,6 +232,7 @@ export type IngredientItem = {
   aisle: string;
   optional: boolean;
   pantryStaple: boolean;
+  quantityAssumed: boolean;
 };
 
 /** Top-level recipe fields added alongside `Filters`. All optional until backfilled. */
@@ -283,30 +284,51 @@ const cuisines = [
   'Albanian',
   'Algerian',
   'American',
+  'Antiguan',
   'Argentinian',
+  'Armenian',
+  'Aruban',
   'Australian',
   'Austrian',
+  'Azerbaijani',
+  'Bahamian',
   'Bangladeshi',
+  'Barbadian',
   'Belgian',
+  'Bolivian',
   'Botswanan',
   'Brazilian',
   'British',
+  'Bulgarian',
   'Cambodian',
   'Canadian',
+  'Caymanian',
   'Chilean',
   'Chinese',
   'Colombian',
+  'Costa Rican',
   'Croatian',
+  'Cuban',
+  'Curaçaoan',
   'Cypriot',
   'Czech',
   'Danish',
+  'Dominican',
   'Dutch',
+  'Ecuadorian',
   'Egyptian',
+  'Ethiopian',
   'Filipino',
   'Finnish',
   'French',
   'German',
+  'Ghanaian',
   'Greek',
+  'Grenadian',
+  'Guatemalan',
+  'Guyanese',
+  'Haitian',
+  'Honduran',
   'Hungarian',
   'Indian',
   'Indonesian',
@@ -318,32 +340,42 @@ const cuisines = [
   'Japanese',
   'Kenyan',
   'Korean',
+  'Kosovar',
   'Laotian',
   'Lebanese',
   'Malaysian',
   'Maltese',
   'Mexican',
   'Moroccan',
+  'Mozambican',
   'New Zealand',
   'Nigerian',
   'Norwegian',
   'Pakistani',
   'Palestinian',
+  'Panamanian',
+  'Paraguayan',
   'Peruvian',
   'Polish',
   'Portuguese',
+  'Puerto Rican',
   'Romanian',
   'Russian',
+  'Saint Lucian',
+  'Salvadoran',
   'Saudi Arabian',
   'Scottish',
+  'Senegalese',
   'Slovakian',
   'South African',
   'Spanish',
   'Sri Lankan',
+  'Surinamese',
   'Swedish',
   'Swiss',
   'Syrian',
   'Thai',
+  'Trinidadian',
   'Tunisian',
   'Turkish',
   'Ukrainian',
@@ -365,7 +397,7 @@ for (const [country, name] of [
   ['Slovakia', 'Slovakian'],
   ['United States', 'American'],
   ['Venezuela', 'Venezuelan'],
-])
+] as const)
   cuisineNames.set(key(country), name);
 
 const valuesByType = new Map<string, Map<string, string>>(
@@ -496,7 +528,9 @@ export function normalizeRecipeFilters(
  * Filters safe to show for a recipe: typed `diet` entries are hidden until the
  * recipe is reviewed. The query must return `enrichment` for them to appear.
  */
-export function visibleRecipeFilters(recipe: FilterableRecipe): RecipeFilter[] {
+export function visibleRecipeFilters(
+  recipe: FilterableRecipe
+): RecipeFilter[] {
   return normalizeRecipeFilters(recipe.Filters, {
     includeDiet: recipe.enrichment?.reviewed === true,
   });
