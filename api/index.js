@@ -40,9 +40,14 @@ var userSchema = new Schema(
       unique: true,
       maxlength: 254
     },
+    // Set for accounts that signed in with Google.
+    googleId: { type: String, unique: true, sparse: true },
     password: {
       type: String,
-      required: true,
+      // Google-only accounts have no password.
+      required: function() {
+        return !this.googleId;
+      },
       select: false,
       // Routes hash passwords before saving; reject accidental plaintext writes.
       match: /^\$2[ab]\$12\$[./A-Za-z0-9]{53}$/
@@ -185,16 +190,208 @@ var recipeSchema_default = mongoose3.models.Recipe || mongoose3.model("Recipe", 
 // packages/shared/recipeFilters.ts
 var FILTER_GROUPS = [
   { type: "cuisine", label: "Cuisine" },
+  { type: "region", label: "Region" },
   { type: "protein", label: "Main ingredient" },
-  { type: "meal", label: "Meal type" },
+  { type: "course", label: "Meal type" },
+  { type: "dish_type", label: "Dish type" },
   { type: "diet", label: "Dietary preference" },
+  { type: "goal", label: "Dietary goal" },
+  { type: "allergen", label: "Contains" },
+  { type: "allergen_possible", label: "May contain" },
   { type: "life_stage", label: "Life stage" },
-  { type: "method", label: "Cooking method" },
-  { type: "dish", label: "Dish type" }
+  { type: "taste", label: "Taste" },
+  { type: "technique", label: "Cooking method" },
+  { type: "appliance", label: "Appliances" },
+  { type: "planning", label: "Planning ahead" },
+  { type: "theme", label: "Occasion" },
+  { type: "season", label: "Season" },
+  { type: "store", label: "Where to shop" }
 ];
 var PREGNANCY_FILTER = {
   type: "life_stage",
   name: "Pregnancy"
+};
+var ALLERGENS = [
+  "Milk",
+  "Egg",
+  "Fish",
+  "Crustacean shellfish",
+  "Mollusc",
+  "Tree nuts",
+  "Peanut",
+  "Wheat",
+  "Gluten",
+  "Soy",
+  "Sesame",
+  "Mustard",
+  "Celery",
+  "Sulphites",
+  "Lupin"
+];
+var FILTER_VALUES = {
+  region: [
+    "East Asian",
+    "Southeast Asian",
+    "South Asian",
+    "Central Asian",
+    "Middle Eastern",
+    "North African",
+    "Sub-Saharan African",
+    "Mediterranean",
+    "Western European",
+    "Northern European",
+    "Eastern European",
+    "North American",
+    "Latin American",
+    "Caribbean",
+    "Oceanian"
+  ],
+  protein: [
+    "Chicken",
+    "Beef",
+    "Pork",
+    "Lamb",
+    "Goat",
+    "Duck",
+    "Other meat",
+    "Fish",
+    "Shellfish",
+    "Seafood",
+    // legacy category
+    "Egg",
+    "Beans/lentils",
+    "Tofu/soy",
+    "Cheese/dairy",
+    "None"
+  ],
+  course: [
+    "Breakfast",
+    "Lunch",
+    "Dinner main",
+    "Starter",
+    "Side",
+    "Snack",
+    "Dessert",
+    "Drink",
+    "Sauce/condiment",
+    "Bread"
+  ],
+  dish_type: [
+    "Soup",
+    "Stew",
+    "Curry",
+    "Salad",
+    "Sandwich",
+    "Pasta",
+    "Pizza",
+    // legacy label
+    "Rice dish",
+    "Noodles",
+    "Stir-fry",
+    "Grill",
+    "Casserole/bake",
+    "Pie/tart",
+    "Dumpling",
+    "Flatbread/bread",
+    "Cake",
+    "Cookie",
+    "Pudding",
+    "Sauce/dip",
+    "Other"
+  ],
+  diet: [
+    "Vegetarian",
+    "Vegan",
+    "Pescatarian",
+    "Gluten-free",
+    "Dairy-free",
+    "Egg-free",
+    "No pork",
+    "No alcohol"
+  ],
+  // Not in the database yet: needs nutrition data.
+  goal: [
+    "High-protein",
+    "Low-carb",
+    "Keto-friendly",
+    "Lower-calorie",
+    "High-fiber",
+    "Lower-sodium"
+  ],
+  allergen: ALLERGENS,
+  allergen_possible: ALLERGENS,
+  life_stage: [PREGNANCY_FILTER.name],
+  taste: [
+    "Sweet",
+    "Savory",
+    "Spicy",
+    "Sour/tangy",
+    "Smoky",
+    "Rich/creamy",
+    "Fresh/light",
+    "Umami",
+    "Bitter"
+  ],
+  technique: [
+    "Deep-frying",
+    "Yeast dough",
+    "Pastry",
+    "Tempering/custard",
+    "Sugar work",
+    "Filleting/butchery",
+    "Grilling",
+    "Fermenting",
+    // Legacy cooking methods
+    "Baking",
+    "Roasting",
+    "Frying",
+    "Stir-frying",
+    "Steaming",
+    "Slow cooking"
+  ],
+  appliance: [
+    "Stovetop",
+    "Oven",
+    "Grill",
+    "Blender",
+    "Food processor",
+    "Electric mixer",
+    "Slow cooker",
+    "Pressure cooker",
+    "Microwave",
+    "Air fryer",
+    "Deep fryer",
+    "Thermometer",
+    "Ice cream maker",
+    "No-cook"
+  ],
+  planning: [
+    "Overnight step",
+    "Needs marinating/chilling/proving",
+    "Make-ahead",
+    "Freezer-friendly"
+  ],
+  theme: [
+    "Christmas",
+    "Easter",
+    "Eid",
+    "Halloween",
+    "Date night",
+    "Dinner party",
+    "BBQ/cookout",
+    "Picnic",
+    "Comfort food",
+    "Street food",
+    "Game day",
+    "Kid-friendly flavors"
+  ],
+  season: ["Spring", "Summer", "Autumn", "Winter", "Any"],
+  store: [
+    "Any supermarket",
+    "International market",
+    "Butcher/fishmonger",
+    "Specialty"
+  ]
 };
 var key = (value) => value.toLowerCase().replace(/[^a-z0-9]/g, "");
 var cuisines = [
@@ -202,26 +399,51 @@ var cuisines = [
   "Albanian",
   "Algerian",
   "American",
+  "Antiguan",
   "Argentinian",
+  "Armenian",
+  "Aruban",
   "Australian",
   "Austrian",
+  "Azerbaijani",
+  "Bahamian",
   "Bangladeshi",
+  "Barbadian",
   "Belgian",
+  "Bolivian",
+  "Botswanan",
   "Brazilian",
   "British",
+  "Bulgarian",
+  "Cambodian",
   "Canadian",
+  "Caymanian",
+  "Chilean",
   "Chinese",
+  "Colombian",
+  "Costa Rican",
   "Croatian",
+  "Cuban",
+  "Cura\xE7aoan",
   "Cypriot",
   "Czech",
   "Danish",
+  "Dominican",
   "Dutch",
+  "Ecuadorian",
   "Egyptian",
+  "Ethiopian",
   "Filipino",
   "Finnish",
   "French",
   "German",
+  "Ghanaian",
   "Greek",
+  "Grenadian",
+  "Guatemalan",
+  "Guyanese",
+  "Haitian",
+  "Honduran",
   "Hungarian",
   "Indian",
   "Indonesian",
@@ -233,101 +455,147 @@ var cuisines = [
   "Japanese",
   "Kenyan",
   "Korean",
+  "Kosovar",
+  "Laotian",
   "Lebanese",
   "Malaysian",
   "Maltese",
   "Mexican",
   "Moroccan",
+  "Mozambican",
   "New Zealand",
   "Nigerian",
   "Norwegian",
   "Pakistani",
   "Palestinian",
+  "Panamanian",
+  "Paraguayan",
   "Peruvian",
   "Polish",
   "Portuguese",
+  "Puerto Rican",
   "Romanian",
   "Russian",
+  "Saint Lucian",
+  "Salvadoran",
   "Saudi Arabian",
   "Scottish",
+  "Senegalese",
   "Slovakian",
   "South African",
   "Spanish",
   "Sri Lankan",
+  "Surinamese",
   "Swedish",
   "Swiss",
   "Syrian",
   "Thai",
+  "Trinidadian",
   "Tunisian",
   "Turkish",
   "Ukrainian",
   "Uruguayan",
   "Venezuelan",
   "Vietnamese",
-  "Welsh"
+  "Welsh",
+  "Yemeni"
 ];
 var cuisineNames = new Map(cuisines.map((name) => [key(name), name]));
-var labels = /* @__PURE__ */ new Map();
-function define(type, name, ...aliases) {
-  for (const label of [name, ...aliases])
-    labels.set(key(label), { name, type });
-}
-define("protein", "Beef");
-define("protein", "Chicken");
-define("protein", "Lamb");
-define("protein", "Pork");
-define("protein", "Goat");
-define("protein", "Fish");
-define("meal", "Breakfast");
-define("meal", "Starter", "Starters", "Appetizer", "Appetizers");
-define("meal", "Side dish", "Side", "Sides", "Side dishes");
-define("meal", "Dessert", "Desserts", "Pudding");
-define("meal", "Snack", "Snacks");
-define("diet", "Vegetarian");
-define("diet", "Vegan");
-define(
-  PREGNANCY_FILTER.type,
-  PREGNANCY_FILTER.name,
-  "Pregnant",
-  "Pregnancy friendly"
+for (const [country, name] of [
+  ["Argentina", "Argentinian"],
+  ["France", "French"],
+  ["India", "Indian"],
+  ["Netherlands", "Dutch"],
+  ["Norway", "Norwegian"],
+  ["Slovak", "Slovakian"],
+  ["Slovakia", "Slovakian"],
+  ["United States", "American"],
+  ["Venezuela", "Venezuelan"]
+])
+  cuisineNames.set(key(country), name);
+var valuesByType = new Map(
+  Object.entries(FILTER_VALUES).map(([type, names]) => [
+    type,
+    new Map(names.map((name) => [key(name), name]))
+  ])
 );
-define("method", "Baking", "Baked", "Bake");
-define("method", "Grilling", "Grilled", "BBQ", "Barbecue");
-define("method", "Roasting", "Roast", "Roasted");
-define("method", "Frying", "Fried", "Deep fried", "DeepFry");
-define("method", "Stir-frying", "Stir fry", "Stir-fried");
-define("method", "Steaming", "Steamed");
-define("method", "Slow cooking", "Slow cooked", "Slow cooker");
-define("dish", "Pasta");
-define("dish", "Soup", "Soups");
-define("dish", "Salad", "Salads");
-define("dish", "Curry", "Curries");
-define("dish", "Stew", "Stews");
-define("dish", "Casserole", "Casseroles");
-define("dish", "Sandwich", "Sandwiches");
-define("dish", "Pizza");
-define("dish", "Pie", "Pies");
-define("dish", "Bread");
-define("dish", "Cake", "Cakes");
-define("protein", "Seafood", "Sea food", "Shellfish");
-function normalizeRecipeFilters(filters) {
+var TYPE_ALIASES = {
+  meal: "course",
+  dish: "dish_type",
+  method: "technique"
+};
+function alias(type, name, ...aliases) {
+  for (const label of aliases) valuesByType.get(type)?.set(key(label), name);
+}
+alias("course", "Starter", "Starters", "Appetizer", "Appetizers");
+alias("course", "Side", "Sides", "Side dish", "Side dishes");
+alias("course", "Dessert", "Desserts", "Pudding");
+alias("course", "Snack", "Snacks");
+alias("life_stage", "Pregnancy", "Pregnant", "Pregnancy friendly");
+alias("technique", "Baking", "Baked", "Bake");
+alias("technique", "Grilling", "Grilled", "BBQ", "Barbecue");
+alias("technique", "Roasting", "Roast", "Roasted");
+alias("technique", "Frying", "Fried");
+alias("technique", "Deep-frying", "Deep fried", "DeepFry");
+alias("technique", "Stir-frying", "Stir fry", "Stir-fried");
+alias("technique", "Steaming", "Steamed");
+alias("technique", "Slow cooking", "Slow cooked", "Slow cooker");
+alias("dish_type", "Soup", "Soups");
+alias("dish_type", "Salad", "Salads");
+alias("dish_type", "Curry", "Curries");
+alias("dish_type", "Stew", "Stews");
+alias("dish_type", "Casserole/bake", "Casserole", "Casseroles");
+alias("dish_type", "Sandwich", "Sandwiches");
+alias("dish_type", "Pie/tart", "Pie", "Pies", "Tart");
+alias("dish_type", "Flatbread/bread", "Bread");
+alias("dish_type", "Cake", "Cakes");
+alias("protein", "Seafood", "Sea food");
+var legacyLabels = /* @__PURE__ */ new Map();
+function legacy(type, ...names) {
+  for (const label of names) {
+    const name = valuesByType.get(type)?.get(key(label));
+    if (name) legacyLabels.set(key(label), { name, type });
+  }
+}
+legacy("protein", "Beef", "Chicken", "Lamb", "Pork", "Goat", "Fish");
+legacy("protein", "Seafood", "Sea food", "Shellfish");
+legacyLabels.set(key("Shellfish"), { name: "Seafood", type: "protein" });
+legacy("course", "Breakfast", "Starter", "Starters", "Appetizer");
+legacy("course", "Appetizers", "Side", "Sides", "Side dish", "Side dishes");
+legacy("course", "Dessert", "Desserts", "Pudding", "Snack", "Snacks");
+legacy("diet", "Vegetarian", "Vegan");
+legacy("life_stage", "Pregnancy", "Pregnant", "Pregnancy friendly");
+legacy("technique", "Baking", "Baked", "Bake", "Grilling", "Grilled", "BBQ");
+legacy("technique", "Barbecue", "Roasting", "Roast", "Roasted", "Frying");
+legacy("technique", "Fried", "Deep fried", "DeepFry", "Stir-frying");
+legacy("technique", "Stir fry", "Stir-fried", "Steaming", "Steamed");
+legacy("technique", "Slow cooking", "Slow cooked", "Slow cooker");
+legacy("dish_type", "Pasta", "Soup", "Soups", "Salad", "Salads", "Curry");
+legacy("dish_type", "Curries", "Stew", "Stews", "Casserole", "Casseroles");
+legacy("dish_type", "Sandwich", "Sandwiches", "Pizza", "Pie", "Pies");
+legacy("dish_type", "Bread", "Cake", "Cakes");
+function normalizeRecipeFilters(filters, { includeDiet = true } = {}) {
   if (!Array.isArray(filters)) return [];
   const result = /* @__PURE__ */ new Map();
   for (const filter of filters) {
     if (!filter || typeof filter.name !== "string" || typeof filter.type !== "string")
       continue;
-    const sourceType = filter.type.trim().toLowerCase();
-    if (![
-      "cuisine",
-      "category",
-      "tag",
-      ...FILTER_GROUPS.map((group) => group.type)
-    ].includes(sourceType))
+    const rawType = filter.type.trim().toLowerCase();
+    const sourceType = TYPE_ALIASES[rawType] ?? rawType;
+    const isLegacy = sourceType === "category" || sourceType === "tag";
+    if (!isLegacy && sourceType !== "cuisine" && !valuesByType.has(sourceType))
       continue;
+    if (sourceType === "diet" && !includeDiet) continue;
     for (const part of filter.name.split(",")) {
       const normalized = key(part);
-      const cuisine = cuisineNames.get(normalized);
-      const canonical = cuisine ? { name: cuisine, type: "cuisine" } : sourceType === "cuisine" ? void 0 : labels.get(normalized);
+      let canonical;
+      if (isLegacy || sourceType === "cuisine") {
+        const cuisine = cuisineNames.get(normalized);
+        canonical = cuisine ? { name: cuisine, type: "cuisine" } : isLegacy ? legacyLabels.get(normalized) : void 0;
+      } else {
+        const name = valuesByType.get(sourceType)?.get(normalized);
+        canonical = name ? { name, type: sourceType } : void 0;
+      }
       if (canonical)
         result.set(`${canonical.type}:${canonical.name}`, canonical);
     }
@@ -395,6 +663,168 @@ async function hashPassword(password) {
     );
   }
   return bcrypt.hash(password, BCRYPT_ROUNDS);
+}
+
+// packages/server/googleAuth.js
+import {
+  createHash,
+  createHmac,
+  randomBytes,
+  timingSafeEqual
+} from "node:crypto";
+var AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
+var TOKEN_URL = "https://oauth2.googleapis.com/token";
+var ISSUERS = ["https://accounts.google.com", "accounts.google.com"];
+var FLOW_COOKIE = "recipeme.oauth";
+var FLOW_MAX_AGE_MS = 10 * 60 * 1e3;
+var SESSION_MAX_AGE_MS = 8 * 60 * 60 * 1e3;
+var CALLBACK_PATH = "/api/auth/google/callback";
+function sign(secret, payload) {
+  return createHmac("sha256", secret).update(`google-oauth:${payload}`).digest("base64url");
+}
+function safeEqual(a, b) {
+  const left = Buffer.from(String(a));
+  const right = Buffer.from(String(b));
+  return left.length === right.length && timingSafeEqual(left, right);
+}
+function readCookie(req, name) {
+  for (const part of (req.headers.cookie || "").split(";")) {
+    const index = part.indexOf("=");
+    if (index > 0 && part.slice(0, index).trim() === name) {
+      return part.slice(index + 1).trim();
+    }
+  }
+  return void 0;
+}
+function readFlow(req, secret) {
+  const raw = readCookie(req, FLOW_COOKIE);
+  if (!raw) return null;
+  const [payload, signature] = raw.split(".");
+  if (!payload || !signature || !safeEqual(signature, sign(secret, payload))) {
+    return null;
+  }
+  try {
+    const flow = JSON.parse(Buffer.from(payload, "base64url").toString());
+    return flow.exp > Date.now() ? flow : null;
+  } catch {
+    return null;
+  }
+}
+function decodeIdToken(idToken) {
+  if (typeof idToken !== "string") return null;
+  try {
+    return JSON.parse(
+      Buffer.from(idToken.split(".")[1], "base64url").toString()
+    );
+  } catch {
+    return null;
+  }
+}
+function registerGoogleAuth(app, {
+  User,
+  clientId,
+  clientSecret,
+  appOrigin,
+  sessionSecret,
+  production = false,
+  fetchImpl = fetch
+}) {
+  const enabled = Boolean(clientId && clientSecret);
+  const redirectUri = new URL(CALLBACK_PATH, appOrigin).href;
+  const flowCookieOptions = {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: production,
+    path: "/api/auth/google"
+  };
+  app.get("/api/auth/google", (req, res) => {
+    if (!enabled) return res.redirect("/login?error=google_unavailable");
+    const state = randomBytes(16).toString("base64url");
+    const nonce = randomBytes(16).toString("base64url");
+    const verifier = randomBytes(32).toString("base64url");
+    const payload = Buffer.from(
+      JSON.stringify({
+        state,
+        nonce,
+        verifier,
+        exp: Date.now() + FLOW_MAX_AGE_MS
+      })
+    ).toString("base64url");
+    res.cookie(FLOW_COOKIE, `${payload}.${sign(sessionSecret, payload)}`, {
+      ...flowCookieOptions,
+      maxAge: FLOW_MAX_AGE_MS
+    });
+    const params = new URLSearchParams({
+      client_id: clientId,
+      redirect_uri: redirectUri,
+      response_type: "code",
+      scope: "openid email profile",
+      state,
+      nonce,
+      code_challenge: createHash("sha256").update(verifier).digest("base64url"),
+      code_challenge_method: "S256",
+      prompt: "select_account"
+    });
+    return res.redirect(`${AUTH_URL}?${params}`);
+  });
+  app.get(CALLBACK_PATH, async (req, res) => {
+    const fail = (code2) => {
+      res.clearCookie(FLOW_COOKIE, flowCookieOptions);
+      return res.redirect(`/login?error=${code2}`);
+    };
+    if (!enabled) return fail("google_unavailable");
+    const flow = readFlow(req, sessionSecret);
+    if (!flow) return fail("google_failed");
+    if (req.query.error) return fail("google_cancelled");
+    const { code, state } = req.query;
+    if (typeof code !== "string" || typeof state !== "string" || !safeEqual(state, flow.state)) {
+      return fail("google_failed");
+    }
+    try {
+      const tokenResponse = await fetchImpl(TOKEN_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          code,
+          client_id: clientId,
+          client_secret: clientSecret,
+          redirect_uri: redirectUri,
+          grant_type: "authorization_code",
+          code_verifier: flow.verifier
+        }),
+        signal: AbortSignal.timeout(1e4)
+      });
+      if (!tokenResponse.ok) return fail("google_failed");
+      const claims = decodeIdToken((await tokenResponse.json()).id_token);
+      const email = typeof claims?.email === "string" ? claims.email.trim().toLowerCase() : "";
+      if (!claims || !ISSUERS.includes(claims.iss) || claims.aud !== clientId || !(claims.exp * 1e3 > Date.now()) || !safeEqual(claims.nonce ?? "", flow.nonce) || typeof claims.sub !== "string" || !claims.sub || !(claims.email_verified === true || claims.email_verified === "true") || !email || email.length > 254) {
+        return fail("google_failed");
+      }
+      let user = await User.findOne({ googleId: claims.sub });
+      if (!user) {
+        if (await User.findOne({ email })) return fail("google_email_exists");
+        const name = typeof claims.name === "string" ? claims.name.trim() : "";
+        user = await User.create({
+          username: (name || email.split("@")[0]).slice(0, 80),
+          email,
+          googleId: claims.sub
+        });
+      }
+      await new Promise((resolve, reject) => {
+        req.session.regenerate((error) => error ? reject(error) : resolve());
+      });
+      req.session.userId = String(user._id);
+      req.session.cookie.maxAge = SESSION_MAX_AGE_MS;
+      await new Promise((resolve, reject) => {
+        req.session.save((error) => error ? reject(error) : resolve());
+      });
+      res.clearCookie(FLOW_COOKIE, flowCookieOptions);
+      return res.redirect("/");
+    } catch (error) {
+      console.error("Google sign-in failed:", error.name);
+      return fail("google_failed");
+    }
+  });
 }
 
 // packages/server/serverSetup.js
@@ -942,6 +1372,15 @@ function createApp(options) {
       username: user.username
     });
   });
+  registerGoogleAuth(app, {
+    User,
+    clientId: options.googleClientId,
+    clientSecret: options.googleClientSecret,
+    appOrigin: options.appOrigin,
+    sessionSecret: options.sessionSecret,
+    production,
+    fetchImpl: options.fetchImpl
+  });
   return finishServer(app, options);
 }
 function ratingSummary(reviews = []) {
@@ -1015,7 +1454,9 @@ async function buildApp() {
     }),
     sessionSecret: process.env.SESSION_SECRET,
     appOrigin: process.env.APP_ORIGIN,
-    production: true
+    production: true,
+    googleClientId: process.env.GOOGLE_CLIENT_ID,
+    googleClientSecret: process.env.GOOGLE_CLIENT_SECRET
   });
   app.set("trust proxy", 1);
   return app;
@@ -1029,7 +1470,7 @@ async function handler(req, res) {
     appPromise = void 0;
     console.error("API startup failed:", error);
     res.statusCode = 500;
-    res.end("Server failed to start.");
+    return res.end("Server failed to start.");
   }
 }
 export {

@@ -157,6 +157,6 @@ test('new recipe filters use the same canonical categories as PR 79', () => {
   });
   assert.deepEqual(input.recipe.Filters, [
     { type: 'diet', name: 'Vegetarian' },
-    { type: 'method', name: 'Grilling' },
+    { type: 'technique', name: 'Grilling' },
   ]);
 });
