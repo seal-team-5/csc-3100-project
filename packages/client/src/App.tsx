@@ -13,6 +13,7 @@ import Login from './pages/Login';
 import Favorites from './pages/Favorites';
 import Settings from './pages/Settings';
 import './App.css';
+import './pages/History.css';
 
 function Layout() {
   const location = useLocation();
