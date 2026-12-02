@@ -816,3 +816,9 @@ textarea {
 .grocery-item-sources {
   color: var(--recipe-muted);
 }
+
+.allergen-note {
+  margin: 12px 0 0;
+  font-size: 13px;
+  color: var(--recipe-muted);
+}
