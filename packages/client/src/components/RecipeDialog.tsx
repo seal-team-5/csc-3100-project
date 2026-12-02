@@ -3,13 +3,14 @@ import type { Recipe, RecipeProgress, RecipeResult } from '../lib/recipes';
 import RecipeReview from '../pages/RecipeReview';
 import { RecipeImage } from './RecipeCard';
 import RecipeActions from './RecipeActions';
+import './RecipeDialogReroll.css';
 
 export default function RecipeDialog({
   result,
   onClose,
   onRegenerate,
   progress = [],
-  showRegenerate = true,
+  showRegenerate = false,
   onProgress,
   favoriteIds = [],
   onFavoritesChange = () => {},
@@ -123,6 +124,15 @@ export default function RecipeDialog({
       >
         <img src="/design/close.svg" alt="" width="14" height="14" />
       </button>
+      {showRegenerate && (
+        <button
+          className="secondary-button recipe-reroll"
+          onClick={onRegenerate}
+          type="button"
+        >
+          Show me another recipe
+        </button>
+      )}
       <article className="recipe-dialog-card">
         <div className="recipe-scroll">
           <div className="recipe-banner">
@@ -204,15 +214,6 @@ export default function RecipeDialog({
                   />
                 </section>
               </>
-            )}
-            {showRegenerate && (
-              <button
-                className="regenerate-button secondary-button"
-                onClick={onRegenerate}
-                type="button"
-              >
-                Show me another recipe
-              </button>
             )}
           </div>
         </div>

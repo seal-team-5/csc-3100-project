@@ -1,0 +1,11 @@
+.recipe-reroll {
+  position: absolute;
+  top: -34px;
+  right: 48px;
+  transform: translateY(-50%);
+  max-width: calc(100% - 48px);
+  box-sizing: border-box;
+  height: 36px;
+  min-height: 36px;
+  padding: 6px 12px;
+}

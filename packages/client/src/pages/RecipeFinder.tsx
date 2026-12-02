@@ -38,6 +38,7 @@ export default function RecipeFinder({ username }: { username?: string }) {
   const [expandedFilters, setExpandedFilters] = useState(false);
   const [filterSearch, setFilterSearch] = useState('');
   const [recipeResult, setRecipeResult] = useState<RecipeResult | null>(null);
+  const [isSuggestion, setIsSuggestion] = useState(false);
   const [progress, setProgress] = useState<RecipeProgress[]>([]);
   const [favoriteIds, setFavoriteIds] = useState<string[]>([]);
   const [page, setPage] = useState(1);
@@ -179,8 +180,10 @@ export default function RecipeFinder({ username }: { username?: string }) {
         : [...current, filter]
     );
   };
-  const openRecipe = (recipe: RecipeSummary) =>
+  const openRecipe = (recipe: RecipeSummary) => {
+    setIsSuggestion(false);
     setRecipeResult(resultFor(recipe, selectedFilters));
+  };
   const showRecipe = () => {
     const result = getRecipeResult(
       recipes,
@@ -188,6 +191,7 @@ export default function RecipeFinder({ username }: { username?: string }) {
       recipeResult?.recipe.id
     );
     setRecipeResult(result);
+    setIsSuggestion(true);
     setHistoryError('');
     if (!result) {
       setHistoryError(
@@ -449,6 +453,7 @@ export default function RecipeFinder({ username }: { username?: string }) {
             setCreationMessage(
               'Recipe saved! It is now available to the RecipeMe community.'
             );
+            setIsSuggestion(false);
             setRecipeResult(resultFor(recipe, []));
           }}
         />
@@ -458,6 +463,7 @@ export default function RecipeFinder({ username }: { username?: string }) {
           result={recipeResult}
           onClose={() => setRecipeResult(null)}
           onRegenerate={showRecipe}
+          showRegenerate={isSuggestion}
           progress={progress}
           onProgress={setProgress}
           favoriteIds={favoriteIds}
