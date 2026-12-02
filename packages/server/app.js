@@ -1,4 +1,5 @@
 import { recipeInput } from './recipeInput.js';
+import { sendNotificationEmail } from './notificationService.js';
 import bcrypt from 'bcrypt';
 import {
   normalizeRecipeFilters,
@@ -19,7 +20,12 @@ const dummyHash = await bcrypt.hash(
 );
 
 export function createApp(options) {
-  const { User, Recipe, production = false } = options;
+  const {
+    User,
+    Recipe,
+    production = false,
+    sendEmail = sendNotificationEmail,
+  } = options;
 
   async function getAuthenticatedUser(req) {
     if (!req.session?.userId) return null;
@@ -343,6 +349,9 @@ export function createApp(options) {
         : item.recipeName === recipe.Name
     );
 
+    const shouldNotify =
+       status === 'in-progress' && existing?.status !== 'in-progress';
+
     if (existing) {
       existing.recipeId = recipe._id;
       existing.recipeName = recipe.Name;
@@ -360,9 +369,30 @@ export function createApp(options) {
 
     await user.save();
 
+    // Send a grocery notification only if the user enabled it.
+    if (shouldNotify && user.settings?.notifications?.groceryItems === true) {
+      try {
+      await sendEmail({
+        to: user.email,
+        subject: `Grocery list updated: ${recipe.Name}`,
+        text: `Hi ${user.username},
+
+    You added ${recipe.Name} to your recipes in progress.
+
+    Ingredients:
+    ${(recipe.Ingredients || []).map((ingredient) => `- ${ingredient}`).join('\n')}
+
+    Happy cooking!
+    RecipeMe`,
+        });
+      } catch (error) {
+    // Email failure should not prevent the progress update.
+    console.error('Unable to send grocery notification:', error.message);
+      }
+    }
+
     return res.json({ recipeProgress: user.recipeProgress });
   });
-
   // Removes a recipe's progress entry.
   app.delete('/api/recipe-progress/:recipeId', async (req, res) => {
     const user = await getAuthenticatedUser(req);
@@ -388,6 +418,7 @@ export function createApp(options) {
 
     return res.json({ recipeProgress: user.recipeProgress });
   });
+
 
   // Register: validate input, hash the password, then save the user.
   app.post('/api/auth/register', registerLimiter, async (req, res) => {

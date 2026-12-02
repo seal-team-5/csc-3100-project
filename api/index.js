@@ -647,6 +647,25 @@ function recipeInput(body = {}) {
   };
 }
 
+// packages/server/notificationService.js
+import { Resend } from "resend";
+async function sendNotificationEmail({ to, subject, text }) {
+  if (!process.env.RESEND_API_KEY || !process.env.EMAIL_FROM) {
+    throw new Error("Email notifications are not configured.");
+  }
+  const resend = new Resend(process.env.RESEND_API_KEY);
+  const { data, error } = await resend.emails.send({
+    from: process.env.EMAIL_FROM,
+    to,
+    subject,
+    text
+  });
+  if (error) {
+    throw new Error(error.message);
+  }
+  return data;
+}
+
 // packages/server/app.js
 import bcrypt2 from "bcrypt";
 
@@ -935,7 +954,12 @@ var dummyHash = await bcrypt2.hash(
   BCRYPT_ROUNDS
 );
 function createApp(options) {
-  const { User, Recipe, production = false } = options;
+  const {
+    User,
+    Recipe,
+    production = false,
+    sendEmail = sendNotificationEmail
+  } = options;
   async function getAuthenticatedUser(req) {
     if (!req.session?.userId) return null;
     return User.findById(req.session.userId);
@@ -1158,6 +1182,7 @@ function createApp(options) {
     const existing = user.recipeProgress.find(
       (item) => item.recipeId ? String(item.recipeId) === String(recipe._id) : item.recipeName === recipe.Name
     );
+    const shouldNotify = status === "in-progress" && existing?.status !== "in-progress";
     if (existing) {
       existing.recipeId = recipe._id;
       existing.recipeName = recipe.Name;
@@ -1173,6 +1198,25 @@ function createApp(options) {
       });
     }
     await user.save();
+    if (shouldNotify && user.settings?.notifications?.groceryItems === true) {
+      try {
+        await sendEmail({
+          to: user.email,
+          subject: `Grocery list updated: ${recipe.Name}`,
+          text: `Hi ${user.username},
+
+    You added ${recipe.Name} to your recipes in progress.
+
+    Ingredients:
+    ${(recipe.Ingredients || []).map((ingredient) => `- ${ingredient}`).join("\n")}
+
+    Happy cooking!
+    RecipeMe`
+        });
+      } catch (error) {
+        console.error("Unable to send grocery notification:", error.message);
+      }
+    }
     return res.json({ recipeProgress: user.recipeProgress });
   });
   app.delete("/api/recipe-progress/:recipeId", async (req, res) => {
