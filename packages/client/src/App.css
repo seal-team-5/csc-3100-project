@@ -790,3 +790,29 @@ textarea {
     flex: 1 1 180px;
   }
 }
+
+.grocery-view-toggle {
+  display: inline-flex;
+  margin-top: 16px;
+  border: 1px solid var(--recipe-border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.grocery-view-toggle button {
+  padding: 10px 16px;
+  border: 0;
+  background: white;
+  color: var(--recipe-muted);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.grocery-view-toggle button.active {
+  background: var(--recipe-ink);
+  color: white;
+}
+
+.grocery-item-sources {
+  color: var(--recipe-muted);
+}
