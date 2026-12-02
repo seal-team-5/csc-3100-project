@@ -65,13 +65,14 @@ export default function Login() {
   }
 
   return (
-    <section className="login-page">
+    <section className="login-page panel">
       <h1>{creatingAccount ? 'Create an account' : 'Welcome to RecipeMe'}</h1>
       <form onSubmit={handleSubmit} aria-busy={submitting}>
         {creatingAccount && (
           <>
             <label htmlFor="username">Username</label>
             <input
+              className="form-control"
               id="username"
               name="username"
               autoComplete="nickname"
@@ -83,6 +84,7 @@ export default function Login() {
             />
             <label htmlFor="phone">Phone</label>
             <input
+              className="form-control"
               id="phone"
               name="phone"
               type="tel"
@@ -97,6 +99,7 @@ export default function Login() {
         )}
         <label htmlFor="email">Email</label>
         <input
+          className="form-control"
           id="email"
           name="email"
           type="email"
@@ -109,6 +112,7 @@ export default function Login() {
         />
         <label htmlFor="password">Password</label>
         <input
+          className="form-control"
           id="password"
           name="password"
           title="Password"
@@ -131,7 +135,11 @@ export default function Login() {
           </p>
         )}
         <div className="login-actions">
-          <button type="submit" disabled={submitting}>
+          <button
+            type="submit"
+            className="primary-button"
+            disabled={submitting}
+          >
             {submitting
               ? 'Please wait…'
               : creatingAccount
@@ -140,6 +148,7 @@ export default function Login() {
           </button>
           <button
             type="button"
+            className="secondary-button"
             disabled={submitting}
             onClick={() => {
               setCreatingAccount(!creatingAccount);

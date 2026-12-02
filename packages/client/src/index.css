@@ -1,11 +1,25 @@
 :root {
+  --recipe-ink: #111827;
+  --recipe-muted: #6b7280;
+  --recipe-border: #e5e7eb;
+  --recipe-surface: #f9fafb;
+  --recipe-panel: #fff;
+  --recipe-control-border: #808898;
+  --recipe-focus: #536bc5;
+  --recipe-error: #a42323;
+  --recipe-selection: #eef1f8;
+  --recipe-hover: #eef0f5;
+  --recipe-radius-sm: 8px;
+  --recipe-radius-md: 12px;
+  --recipe-radius-panel: 16px;
+
   font-family:
     Inter,
     -apple-system,
     BlinkMacSystemFont,
     'Segoe UI',
     sans-serif;
-  color: #111827;
+  color: var(--recipe-ink);
   background-color: #f6f7fb;
 }
 
@@ -21,4 +35,100 @@ body {
 #root {
   width: 100%;
   min-height: 100vh;
+}
+
+button {
+  font: inherit;
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+button,
+a,
+input,
+select,
+textarea {
+  -webkit-tap-highlight-color: transparent;
+}
+
+:focus-visible {
+  outline: 3px solid var(--recipe-focus);
+  outline-offset: 4px;
+}
+
+main [role='alert'] {
+  color: var(--recipe-error);
+}
+
+.primary-button,
+.secondary-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 12px 18px;
+  border: 1px solid var(--recipe-ink);
+  border-radius: var(--recipe-radius-md);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.primary-button {
+  background: var(--recipe-ink);
+  color: var(--recipe-panel);
+}
+
+.primary-button:hover:not(:disabled) {
+  background: #293345;
+}
+
+.secondary-button {
+  background: var(--recipe-panel);
+  color: var(--recipe-ink);
+}
+
+.secondary-button:hover:not(:disabled) {
+  background: var(--recipe-hover);
+}
+
+.text-button {
+  border: 0;
+  background: transparent;
+  color: var(--recipe-muted);
+  padding: 8px;
+  text-decoration: underline;
+}
+
+.form-control {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--recipe-control-border);
+  border-radius: var(--recipe-radius-md);
+  background: var(--recipe-panel);
+  color: var(--recipe-ink);
+  font: inherit;
+}
+
+.form-control:is([readonly], :disabled) {
+  background: var(--recipe-surface);
+  color: var(--recipe-muted);
+}
+
+.panel {
+  padding: 20px;
+  border: 1px solid var(--recipe-border);
+  border-radius: var(--recipe-radius-panel);
+  background: var(--recipe-panel);
+  box-shadow: 0 8px 24px #00000004;
+}
+
+@media (max-width: 600px) {
+  .panel {
+    padding: 16px;
+  }
 }

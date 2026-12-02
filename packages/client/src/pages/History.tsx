@@ -295,7 +295,7 @@ export default function History() {
         <section
           ref={reviewPanel}
           tabIndex={-1}
-          className="history-review"
+          className="history-review panel"
           aria-label="Review a past recipe"
         >
           <button

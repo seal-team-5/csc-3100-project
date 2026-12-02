@@ -151,7 +151,10 @@ export default function RecipeReview({
   const hasOwnReview = data?.reviews.some((review) => review.isOwn);
 
   return (
-    <section aria-label={`Reviews${recipeName ? ` for ${recipeName}` : ''}`}>
+    <section
+      className="recipe-review"
+      aria-label={`Reviews${recipeName ? ` for ${recipeName}` : ''}`}
+    >
       <h3>Reviews and ratings</h3>
 
       {loading && <p role="status">Loading reviews…</p>}
@@ -301,6 +304,7 @@ export default function RecipeReview({
           </label>
 
           <textarea
+            className="form-control"
             id={`${formId}-note`}
             rows={4}
             maxLength={2000}

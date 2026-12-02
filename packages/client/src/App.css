@@ -1,9 +1,3 @@
-:root {
-  --recipe-ink: #111827;
-  --recipe-muted: #6b7280;
-  --recipe-border: #e5e7eb;
-  --recipe-surface: #f9fafb;
-}
 .navbar {
   display: flex;
   flex-wrap: wrap;
@@ -14,8 +8,8 @@
   padding: 16px 24px;
   min-height: 72px;
   border: 1px solid var(--recipe-border);
-  border-radius: 16px;
-  background: white;
+  border-radius: var(--recipe-radius-panel);
+  background: var(--recipe-panel);
   box-shadow: 0 6px 18px #00000005;
 }
 .navbar {
@@ -59,6 +53,14 @@
 .app-content {
   padding: 88px 32px 32px;
 }
+.app-content :where(h1) {
+  margin: 0 0 16px;
+  font-size: clamp(24px, 3vw, 32px);
+  letter-spacing: -0.6px;
+}
+.app-content :where(h2) {
+  font-size: 20px;
+}
 
 .home-page {
   width: 100%;
@@ -73,76 +75,18 @@
 }
 .home-intro h1 {
   margin: 0;
-  font-size: clamp(24px, 3vw, 32px);
-  letter-spacing: -0.6px;
 }
-button {
-  font: inherit;
-  cursor: pointer;
-}
-button:disabled {
-  cursor: not-allowed;
-  opacity: 0.55;
-}
-button,
-a,
-input,
-textarea {
-  -webkit-tap-highlight-color: transparent;
-}
-:focus-visible {
-  outline: 3px solid #536bc5;
-  outline-offset: 4px;
-}
-.primary-button,
-.secondary-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 44px;
-  padding: 12px 18px;
-  border: 1px solid var(--recipe-ink);
-  border-radius: 12px;
-  font-size: 14px;
-  font-weight: 600;
-}
-.primary-button {
-  background: var(--recipe-ink);
-  color: white;
-}
-.secondary-button {
-  background: white;
-  color: var(--recipe-ink);
-}
-.primary-button:hover:not(:disabled) {
-  background: #293345;
-}
-.secondary-button:hover:not(:disabled),
 .filter-toggle:hover:not(:disabled) {
-  background: #eef0f5;
+  background: var(--recipe-hover);
 }
 .show-recipe-button {
   text-transform: uppercase;
   box-shadow: 0 8px 20px #1118271a;
 }
-.text-button {
-  border: 0;
-  background: transparent;
-  color: var(--recipe-muted);
-  padding: 8px;
-  text-decoration: underline;
-}
 .sign-out-button {
   display: block;
   margin: -12px 0 8px auto;
   font-size: 13px;
-}
-.filter-panel {
-  padding: 20px;
-  border: 1px solid var(--recipe-border);
-  border-radius: 20px;
-  background: white;
-  box-shadow: 0 8px 24px #00000004;
 }
 .filter-panel-header {
   display: flex;
@@ -152,7 +96,6 @@ textarea {
 }
 .filter-panel-header h2,
 .recipe-section-heading h2 {
-  font-size: 20px;
   margin: 0;
 }
 .filter-panel-header p {
@@ -173,7 +116,7 @@ textarea {
   min-height: 48px;
   padding: 10px 12px;
   border: 1px solid var(--recipe-border);
-  border-radius: 12px;
+  border-radius: var(--recipe-radius-md);
   background: var(--recipe-surface);
   color: var(--recipe-ink);
   font-size: 13px;
@@ -183,7 +126,7 @@ textarea {
   opacity: 0.5;
 }
 .selected-filter {
-  background: #eef1f8;
+  background: var(--recipe-selection);
 }
 .selected-filter span {
   font-size: 18px;
@@ -191,7 +134,7 @@ textarea {
 .filter-count {
   border-radius: 50%;
   background: var(--recipe-ink);
-  color: white;
+  color: var(--recipe-panel);
   padding: 2px 6px;
   font-size: 12px;
 }
@@ -211,14 +154,6 @@ textarea {
   display: grid;
   gap: 8px;
   grid-column: 1 / -1;
-}
-
-.filter-search input {
-  width: 100%;
-  padding: 10px 12px;
-  border: 1px solid #aaa;
-  border-radius: 8px;
-  font: inherit;
 }
 
 .filter-group {
@@ -243,13 +178,13 @@ textarea {
   gap: 6px;
   padding: 7px 10px;
   border: 1px solid var(--recipe-border);
-  border-radius: 8px;
+  border-radius: var(--recipe-radius-sm);
   font-size: 13px;
   cursor: pointer;
 }
 .filter-pill.selected {
-  background: #eef1f8;
-  border-color: #536bc5;
+  background: var(--recipe-selection);
+  border-color: var(--recipe-focus);
 }
 .filter-pill input {
   accent-color: var(--recipe-ink);
@@ -276,8 +211,8 @@ textarea {
 .recipe-card {
   min-width: 0;
   border: 1px solid var(--recipe-border);
-  border-radius: 16px;
-  background: white;
+  border-radius: var(--recipe-radius-panel);
+  background: var(--recipe-panel);
   box-shadow: 0 6px 12px #0000001a;
   overflow: hidden;
   transition: box-shadow 150ms;
@@ -286,7 +221,7 @@ textarea {
   box-shadow: 0 8px 18px #00000026;
 }
 .recipe-card:focus-within {
-  outline: 3px solid #536bc5;
+  outline: 3px solid var(--recipe-focus);
   outline-offset: 4px;
 }
 .recipe-card-button {
@@ -299,16 +234,16 @@ textarea {
   border: 0;
   border-radius: inherit;
   color: inherit;
-  background: white;
+  background: var(--recipe-panel);
   text-align: left;
 }
 .recipe-card-image {
   display: block;
-  background: #eef0f5;
+  background: var(--recipe-hover);
   width: 100%;
   height: 166px;
   object-fit: cover;
-  border-radius: 16px;
+  border-radius: var(--recipe-radius-panel);
 }
 .recipe-card-body {
   padding: 8px 15px 12px;
@@ -333,7 +268,7 @@ textarea {
 }
 .recipe-card-link {
   font-size: 11px;
-  color: #737373;
+  color: var(--recipe-muted);
 }
 .pagination {
   display: flex;
@@ -353,7 +288,7 @@ textarea {
 .recipe-image-placeholder {
   display: grid;
   place-items: center;
-  background: #eef0f5;
+  background: var(--recipe-hover);
   color: #7a8394;
 }
 .recipe-image-placeholder span {
@@ -363,9 +298,23 @@ textarea {
 .recipe-state {
   padding: 24px;
   color: var(--recipe-muted);
-  background: white;
-  border-radius: 16px;
+  background: var(--recipe-panel);
+  border-radius: var(--recipe-radius-panel);
   line-height: 1.6;
+}
+.history-review {
+  margin-top: 16px;
+}
+.history-recipe > button {
+  margin-top: 8px;
+}
+.history-completed-date {
+  margin: 10px 0 0;
+  font-size: 12px;
+  color: var(--recipe-muted);
+}
+.history-unavailable {
+  padding: 16px;
 }
 .recipe-modal {
   padding: 0;
@@ -386,7 +335,7 @@ textarea {
   max-height: calc(100dvh - 120px);
   overflow: hidden;
   border-radius: 24px;
-  background: white;
+  background: var(--recipe-panel);
   box-shadow: 0 12px 32px #00000026;
 }
 .recipe-scroll {
@@ -408,7 +357,7 @@ textarea {
   line-height: 1.4;
   text-align: center;
   color: var(--recipe-ink);
-  background: white;
+  background: var(--recipe-panel);
   box-shadow: 0 4px 12px #00000026;
 }
 .dialog-status:empty {
@@ -418,7 +367,7 @@ textarea {
   flex-shrink: 0;
   padding: 16px 28px;
   border-top: 1px solid var(--recipe-border);
-  background: white;
+  background: var(--recipe-panel);
 }
 .recipe-banner {
   position: relative;
@@ -451,7 +400,7 @@ textarea {
   font-size: 24px;
   line-height: 1.25;
 }
-.recipe-content h3 {
+.recipe-detail-section > h3 {
   font-size: 16px;
   margin: 0 0 12px;
 }
@@ -477,7 +426,7 @@ textarea {
 .recipe-tags span {
   padding: 6px 10px;
   border: 1px solid var(--recipe-border);
-  border-radius: 8px;
+  border-radius: var(--recipe-radius-sm);
   font-size: 13px;
   color: #4b5563;
   background: var(--recipe-surface);
@@ -487,30 +436,30 @@ textarea {
   margin-top: 16px;
   padding-top: 16px;
 }
-.recipe-content ul {
+.recipe-detail-section > ul {
   padding-left: 18px;
   margin: 0;
 }
-.recipe-content li {
+.recipe-detail-section > :is(ul, ol) > li {
   color: #4b5563;
   font-size: 14px;
   line-height: 1.5;
   margin-bottom: 8px;
   overflow-wrap: anywhere;
 }
-.recipe-content ol {
+.recipe-detail-section > ol {
   list-style: none;
   padding: 0;
   margin: 0;
   counter-reset: recipe-step;
 }
-.recipe-content ol li {
+.recipe-detail-section > ol > li {
   display: flex;
   align-items: start;
   gap: 12px;
   counter-increment: recipe-step;
 }
-.recipe-content ol li::before {
+.recipe-detail-section > ol > li::before {
   content: counter(recipe-step) '. ';
   position: absolute;
   width: 1px;
@@ -546,25 +495,10 @@ textarea {
 .status-select select {
   flex: 1;
   min-width: 0;
-  height: 100%;
-  min-height: 44px;
-  padding: 0 12px;
-  border: 1px solid var(--recipe-border);
-  border-radius: 12px;
-  font: inherit;
   font-weight: 500;
-  color: var(--recipe-ink);
-  background: white;
 }
 .recipe-progress-actions button {
   flex: 1;
-}
-.progress-message {
-  font-size: 13px;
-  line-height: 1.5;
-}
-.progress-message:empty {
-  display: none;
 }
 .regenerate-button {
   width: 100%;
@@ -586,9 +520,6 @@ textarea {
   }
   .show-recipe-button {
     width: 100%;
-  }
-  .filter-panel {
-    padding: 16px;
   }
   .recipe-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));

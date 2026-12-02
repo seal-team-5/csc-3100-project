@@ -263,7 +263,10 @@ export default function Settings() {
         {message && <p role="status">{message}</p>}
         {error && <p role="alert">{error}</p>}
 
-        <section aria-labelledby="profile-heading" className="settings-card">
+        <section
+          aria-labelledby="profile-heading"
+          className="settings-card panel"
+        >
           <h2 id="profile-heading">Profile / Account</h2>
           <p>
             Update the basics that keep your account and recipe experience
@@ -273,6 +276,7 @@ export default function Settings() {
           <div className="settings-field">
             <label htmlFor="full-name">Username</label>
             <input
+              className="form-control"
               id="full-name"
               type="text"
               maxLength={80}
@@ -284,12 +288,20 @@ export default function Settings() {
 
           <div className="settings-field">
             <label htmlFor="email">Email Address</label>
-            <input id="email" type="email" value={email} readOnly disabled />
+            <input
+              className="form-control"
+              id="email"
+              type="email"
+              value={email}
+              readOnly
+              disabled
+            />
           </div>
 
           <div className="settings-field">
             <label htmlFor="serving-size">Default Serving Size</label>
             <input
+              className="form-control"
               id="serving-size"
               type="number"
               min={1}
@@ -303,6 +315,7 @@ export default function Settings() {
           <div className="settings-field">
             <label htmlFor="location">Location</label>
             <input
+              className="form-control"
               id="location"
               type="text"
               maxLength={100}
@@ -314,6 +327,7 @@ export default function Settings() {
           <div className="settings-field">
             <label htmlFor="unit-system">Preferred Unit System</label>
             <select
+              className="form-control"
               id="unit-system"
               value={unitSystem}
               onChange={(e) => setUnitSystem(e.target.value as UnitSystem)}
@@ -326,9 +340,10 @@ export default function Settings() {
           <ChangePassword />
         </section>
 
-        <hr />
-
-        <section aria-labelledby="dietary-heading" className="settings-card">
+        <section
+          aria-labelledby="dietary-heading"
+          className="settings-card panel"
+        >
           <h2 id="dietary-heading">Recipe Preferences</h2>
           <p>
             Checked options start pre-selected in your recipe filters on the
@@ -343,7 +358,7 @@ export default function Settings() {
             const names =
               type === 'allergen' ? [...ALLERGENS] : filterGroups[type];
             return (
-              <fieldset className="settings-filter-group" key={type}>
+              <fieldset className="filter-group" key={type}>
                 <legend>
                   {type === 'allergen'
                     ? 'Allergies & exclusions'
@@ -354,7 +369,7 @@ export default function Settings() {
                     Checked allergens are hidden from your recipe results.
                   </p>
                 )}
-                <div className="settings-filter-options">
+                <div className="filter-options">
                   {names.map((name) => (
                     <label
                       key={name}
@@ -379,6 +394,7 @@ export default function Settings() {
             <div className="settings-field" key={key}>
               <label htmlFor={key}>{label}</label>
               <input
+                className="form-control"
                 id={key}
                 type="text"
                 placeholder={placeholder}
@@ -395,11 +411,9 @@ export default function Settings() {
           ))}
         </section>
 
-        <hr />
-
         <section
           aria-labelledby="notifications-heading"
-          className="settings-card"
+          className="settings-card panel"
         >
           <h2 id="notifications-heading">Email Notifications</h2>
           <p>
@@ -428,16 +442,14 @@ export default function Settings() {
           </div>
         </section>
 
-        <hr />
-
-        <div className="settings-actions">
-          <button type="submit" className="primary-button" disabled={saving}>
-            {saving ? 'Saving…' : 'Save Changes'}
-          </button>
-          <button type="button" id="sign-out" onClick={handleSignOut}>
-            Sign Out
-          </button>
-        </div>
+        <button
+          type="button"
+          className="secondary-button"
+          id="sign-out"
+          onClick={handleSignOut}
+        >
+          Sign Out
+        </button>
       </form>
     </section>
   );
