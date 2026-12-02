@@ -5,6 +5,7 @@ import react from 'eslint-plugin-react';
 export default [
   js.configs.recommended,
   react.configs.flat.recommended,
+  { ignores: ['**/dist/**', 'api/**'] },
   {
     files: ['**/*.{js,jsx,mjs,cjs}'],
     languageOptions: {
