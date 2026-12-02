@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   EmptyState,
   EmptyStateLink,
@@ -6,6 +6,9 @@ import {
   LoadingState,
   LoginPrompt,
 } from '../components/PageState';
+import { combineIngredients } from '../lib/groceryCombine';
+
+const COMBINED_PREFIX = '__combined__::';
 
 type RecipeProgress = {
   recipeName: string;
@@ -29,6 +32,7 @@ export default function GroceryList() {
   const [loading, setLoading] = useState(true);
   const [loggedOut, setLoggedOut] = useState(false);
   const [reload, setReload] = useState(0);
+  const [view, setView] = useState<'by-recipe' | 'combined'>('by-recipe');
 
   useEffect(() => {
     async function loadGroceryList() {
@@ -103,15 +107,29 @@ export default function GroceryList() {
     );
   }
 
-  const totalIngredients = recipeGroups.reduce(
-    (total, recipe) => total + recipe.ingredients.length,
-    0
+  const combinedItems = useMemo(
+    () => combineIngredients(recipeGroups),
+    [recipeGroups]
   );
+  const isCombined = view === 'combined';
 
-  const remaining = totalIngredients - checked.length;
+  const totalIngredients = isCombined
+    ? combinedItems.length
+    : recipeGroups.reduce(
+        (total, recipe) => total + recipe.ingredients.length,
+        0
+      );
 
+  // Only count checks that belong to the view you're looking at
+  const checkedCount = checked.filter((id) =>
+    isCombined
+      ? id.startsWith(COMBINED_PREFIX)
+      : !id.startsWith(COMBINED_PREFIX)
+  ).length;
+
+  const remaining = totalIngredients - checkedCount;
   const progress = totalIngredients
-    ? (checked.length / totalIngredients) * 100
+    ? (checkedCount / totalIngredients) * 100
     : 0;
 
   return (
@@ -153,9 +171,32 @@ export default function GroceryList() {
             </EmptyState>
           ) : (
             <>
+              <div
+                className="grocery-view-toggle"
+                role="group"
+                aria-label="Grocery list view"
+              >
+                <button
+                  type="button"
+                  aria-pressed={!isCombined}
+                  className={!isCombined ? 'active' : ''}
+                  onClick={() => setView('by-recipe')}
+                >
+                  By recipe
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={isCombined}
+                  className={isCombined ? 'active' : ''}
+                  onClick={() => setView('combined')}
+                >
+                  Combined
+                </button>
+              </div>
+
               <div className="grocery-progress">
                 <div className="grocery-progress-label">
-                  <span>{checked.length} completed</span>
+                  <span>{checkedCount} completed</span>
                   <span>{remaining} remaining</span>
                 </div>
 
@@ -163,7 +204,7 @@ export default function GroceryList() {
                   className="grocery-progress-track"
                   role="progressbar"
                   aria-label="Grocery list completion"
-                  aria-valuenow={checked.length}
+                  aria-valuenow={checkedCount}
                   aria-valuemin={0}
                   aria-valuemax={totalIngredients}
                 >
@@ -174,35 +215,72 @@ export default function GroceryList() {
                 </div>
               </div>
 
-              {recipeGroups.map((recipe) => (
-                <div className="grocery-recipe-group" key={recipe.name}>
-                  <h3>{recipe.name}</h3>
+              {isCombined ? (
+                <ul className="grocery-items">
+                  {combinedItems.map((item) => {
+                    const id = `${COMBINED_PREFIX}${item.key}`;
+                    const isChecked = checked.includes(id);
 
-                  <ul className="grocery-items">
-                    {recipe.ingredients.map((ingredient) => {
-                      const id = getIngredientId(recipe.name, ingredient);
-                      const isChecked = checked.includes(id);
+                    return (
+                      <li className="grocery-item" key={id}>
+                        <label className={isChecked ? 'checked' : ''}>
+                          <input
+                            type="checkbox"
+                            checked={isChecked}
+                            onChange={() =>
+                              setChecked((previous) =>
+                                previous.includes(id)
+                                  ? previous.filter((value) => value !== id)
+                                  : [...previous, id]
+                              )
+                            }
+                          />
+                          <span>
+                            {item.amount ? `${item.amount} ` : ''}
+                            {item.name}
+                            {item.sources.length > 1 && (
+                              <small className="grocery-item-sources">
+                                {' '}
+                                ({item.sources.length} recipes)
+                              </small>
+                            )}
+                          </span>
+                        </label>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : (
+                recipeGroups.map((recipe) => (
+                  <div className="grocery-recipe-group" key={recipe.name}>
+                    <h3>{recipe.name}</h3>
 
-                      return (
-                        <li className="grocery-item" key={id}>
-                          <label className={isChecked ? 'checked' : ''}>
-                            <input
-                              type="checkbox"
-                              checked={isChecked}
-                              onChange={() =>
-                                toggleIngredient(recipe.name, ingredient)
-                              }
-                            />
-                            <span>{ingredient}</span>
-                          </label>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </div>
-              ))}
+                    <ul className="grocery-items">
+                      {recipe.ingredients.map((ingredient) => {
+                        const id = getIngredientId(recipe.name, ingredient);
+                        const isChecked = checked.includes(id);
 
-              {checked.length > 0 && (
+                        return (
+                          <li className="grocery-item" key={id}>
+                            <label className={isChecked ? 'checked' : ''}>
+                              <input
+                                type="checkbox"
+                                checked={isChecked}
+                                onChange={() =>
+                                  toggleIngredient(recipe.name, ingredient)
+                                }
+                              />
+                              <span>{ingredient}</span>
+                            </label>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                ))
+              )}
+
+              {checkedCount > 0 && (
                 <button
                   className="text-button"
                   onClick={() => setChecked([])}
