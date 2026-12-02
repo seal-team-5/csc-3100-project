@@ -1,3 +1,4 @@
+import ChangePassword from '../components/ChangePassword';
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -320,6 +321,8 @@ export default function Settings() {
               <option value="metric">Metric</option>
             </select>
           </div>
+
+          <ChangePassword />
         </section>
 
         <hr />
