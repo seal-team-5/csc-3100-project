@@ -2,8 +2,9 @@ import ChangePassword from '../components/ChangePassword';
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { FILTER_GROUPS, ALLERGENS } from '../../../shared/recipeFilters';
+import { normalizeAvoidFilters } from '../lib/recipes';
 import type { RecipeFilter } from '../lib/recipes';
-import { FILTER_GROUPS } from '../../../shared/recipeFilters';
 import { ErrorState, LoadingState } from '../components/PageState';
 import './Settings.css';
 
@@ -130,7 +131,7 @@ export default function Settings() {
         setServingSize(data.settings.servingSize);
         setLocation(data.settings.location);
         setUnitSystem(data.settings.unitSystem);
-        setPreferred(data.settings.preferredFilters);
+        setPreferred(normalizeAvoidFilters(data.settings.preferredFilters));
         setTextPrefs(
           Object.fromEntries(
             TEXT_PREFERENCES.map(({ key }) => [
@@ -334,12 +335,27 @@ export default function Settings() {
             home page.
           </p>
 
-          {FILTER_GROUPS.filter(({ type }) => filterGroups[type]?.length).map(
-            ({ type }) => (
+          {FILTER_GROUPS.filter(
+            ({ type }) =>
+              type !== 'allergen_possible' &&
+              (type === 'allergen' || filterGroups[type]?.length)
+          ).map(({ type }) => {
+            const names =
+              type === 'allergen' ? [...ALLERGENS] : filterGroups[type];
+            return (
               <fieldset className="settings-filter-group" key={type}>
-                <legend>{typeLabel(type)}</legend>
+                <legend>
+                  {type === 'allergen'
+                    ? 'Allergies & exclusions'
+                    : typeLabel(type)}
+                </legend>
+                {type === 'allergen' && (
+                  <p className="filter-group-help">
+                    Checked allergens are hidden from your recipe results.
+                  </p>
+                )}
                 <div className="settings-filter-options">
-                  {filterGroups[type].map((name) => (
+                  {names.map((name) => (
                     <label
                       key={name}
                       className={`filter-pill ${
@@ -356,8 +372,9 @@ export default function Settings() {
                   ))}
                 </div>
               </fieldset>
-            )
-          )}
+            );
+          })}
+
           {TEXT_PREFERENCES.map(({ key, label, placeholder }) => (
             <div className="settings-field" key={key}>
               <label htmlFor={key}>{label}</label>

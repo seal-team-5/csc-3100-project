@@ -9,8 +9,18 @@ import {
   ErrorState,
   RecipeGridSkeleton,
 } from '../components/PageState';
-import { FILTER_GROUPS, PREGNANCY_FILTER } from '../../../shared/recipeFilters';
-import { compareByRating, getRecipeResult, resultFor } from '../lib/recipes';
+import {
+  ALLERGENS,
+  FILTER_GROUPS,
+  PREGNANCY_FILTER,
+} from '../../../shared/recipeFilters';
+import {
+  compareByRating,
+  getRecipeResult,
+  isAvoidFilter,
+  resultFor,
+  normalizeAvoidFilters,
+} from '../lib/recipes';
 import type {
   RecipeFilter,
   RecipeProgress,
@@ -24,7 +34,9 @@ type SummaryResponse = {
 };
 const PAGE_SIZE = 12;
 const filterLabel = (type: string) =>
-  FILTER_GROUPS.find((group) => group.type === type)?.label || type;
+  type === 'allergen' || type === 'allergen_possible'
+    ? 'Exclude'
+    : FILTER_GROUPS.find((group) => group.type === type)?.label || type;
 
 export default function RecipeFinder({ username }: { username?: string }) {
   const [recipes, setRecipes] = useState<RecipeSummary[]>([]);
@@ -48,12 +60,21 @@ export default function RecipeFinder({ username }: { username?: string }) {
       filter.type === PREGNANCY_FILTER.type &&
       filter.name === PREGNANCY_FILTER.name
   );
-  const visibleGroups = FILTER_GROUPS.map((group) => ({
-    ...group,
-    names: (filterGroups[group.type] || []).filter((name) =>
-      name.toLowerCase().includes(filterSearch.trim().toLowerCase())
-    ),
-  })).filter((group) => group.names.length > 0);
+
+  const visibleGroups = FILTER_GROUPS.filter(
+    (group) => group.type !== 'allergen_possible'
+  )
+    .map((group) => ({
+      ...group,
+      names: (group.type === 'allergen'
+        ? [...ALLERGENS]
+        : filterGroups[group.type] || []
+      ).filter((name) =>
+        name.toLowerCase().includes(filterSearch.trim().toLowerCase())
+      ),
+    }))
+    .filter((group) => group.names.length > 0);
+
   const [creatingRecipe, setCreatingRecipe] = useState(false);
   const [creationMessage, setCreationMessage] = useState('');
 
@@ -83,7 +104,9 @@ export default function RecipeFinder({ username }: { username?: string }) {
         const response = await fetch('/api/settings');
         if (!response.ok) return; // guests or logged-out users: no preselection
         const data = await response.json();
-        const saved: RecipeFilter[] = data.settings?.preferredFilters ?? [];
+        const saved = normalizeAvoidFilters(
+          data.settings?.preferredFilters ?? []
+        );
         // Don't override anything the user already toggled while this loaded.
         setSelectedFilters((current) => (current.length ? current : saved));
       } catch {
@@ -197,7 +220,9 @@ export default function RecipeFinder({ username }: { username?: string }) {
       setHistoryError(
         pregnancySelected
           ? 'No recipes are currently tagged for Pregnancy.'
-          : 'No recipes are available yet.'
+          : selectedFilters.some(isAvoidFilter)
+            ? 'No recipes are free of the allergens you chose.'
+            : 'No recipes are available yet.'
       );
       return;
     }
@@ -286,7 +311,7 @@ export default function RecipeFinder({ username }: { username?: string }) {
               className="selected-filter"
               key={`${filter.type}-${filter.name}`}
               onClick={() => toggleFilter(filter)}
-              aria-label={`Remove ${filter.type}: ${filter.name}`}
+              aria-label={`Remove ${filterLabel(filter.type)}: ${filter.name}`}
               type="button"
             >
               {filterLabel(filter.type)}: {filter.name}
@@ -294,6 +319,14 @@ export default function RecipeFinder({ username }: { username?: string }) {
             </button>
           ))}
         </div>
+
+        {selectedFilters.some(isAvoidFilter) && (
+          <p className="allergen-note" role="note">
+            Allergen info comes from recipe tags and may be incomplete. Always
+            check the ingredients.
+          </p>
+        )}
+
         <div
           className="filter-groups"
           id="recipe-filter-options"
@@ -310,7 +343,9 @@ export default function RecipeFinder({ username }: { username?: string }) {
           </label>
           {visibleGroups.map(({ type, names }) => (
             <fieldset className="filter-group" key={type}>
-              <legend>{filterLabel(type)}</legend>
+              <legend>
+                {type === 'allergen' ? 'Exclude allergens' : filterLabel(type)}
+              </legend>
               <div className="filter-options">
                 {names.map((name) => {
                   const selected = selectedFilters.some(

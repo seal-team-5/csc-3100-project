@@ -98,3 +98,10 @@
     grid-template-columns: 1fr;
   }
 }
+
+.settings-filter-group .filter-group-help {
+  margin: 0 0 0.75rem;
+  font-size: 0.85rem;
+  font-weight: 400;
+  color: #6b7280;
+}

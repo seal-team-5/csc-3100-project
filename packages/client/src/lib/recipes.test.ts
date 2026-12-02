@@ -1,6 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { resultFor, getRecipeResult } from './recipes.ts';
+import {
+  resultFor,
+  getRecipeResult,
+  isAvoidFilter,
+  normalizeAvoidFilters,
+  violatedAvoids,
+} from './recipes.ts';
 import type { RecipeFilter, RecipeSummary } from './recipes.ts';
 
 const recipe = (id: string, filters: RecipeFilter[]): RecipeSummary => ({
@@ -75,4 +81,127 @@ test('getRecipeResult prefers an exact match with multiple cuisines', () => {
 
 test('getRecipeResult returns null with no recipes', () => {
   assert.equal(getRecipeResult([], [italian]), null);
+});
+
+// ---- tests for Allergy & exclusion filters!!!---
+
+const avoid = (name: string): RecipeFilter => ({ type: 'allergen', name });
+
+// Modeled on the Air Fryer Egg Rolls data
+const eggRolls = recipe('egg-rolls', [
+  { type: 'cuisine', name: 'Chinese' },
+  avoid('Egg'),
+  avoid('Soy'),
+  avoid('Wheat'),
+  { type: 'allergen_possible', name: 'Sulphites' },
+  { type: 'diet', name: 'Dairy-free' },
+]);
+
+// Modeled on Achiote Oil, which has no allergen tags at all
+const achiote = recipe('achiote', [
+  { type: 'diet', name: 'Vegan' },
+  { type: 'course', name: 'Sauce/condiment' },
+]);
+
+// Only a "may contain" tag, plus Pregnancy
+const bread = recipe('bread', [
+  { type: 'allergen_possible', name: 'Gluten' },
+  pregnancy,
+]);
+
+test('isAvoidFilter is true for allergen and allergen_possible only', () => {
+  assert.equal(isAvoidFilter(avoid('Egg')), true);
+  assert.equal(isAvoidFilter({ type: 'allergen_possible', name: 'Egg' }), true);
+  assert.equal(isAvoidFilter(vegetarian), false);
+  assert.equal(isAvoidFilter(italian), false);
+});
+
+test('violatedAvoids finds contained and possible allergens', () => {
+  assert.deepEqual(violatedAvoids(eggRolls, [avoid('Egg')]), [avoid('Egg')]);
+  // a "may contain" tag also counts
+  assert.deepEqual(violatedAvoids(eggRolls, [avoid('Sulphites')]), [
+    avoid('Sulphites'),
+  ]);
+  assert.equal(violatedAvoids(bread, [avoid('Gluten')]).length, 1);
+});
+
+test('violatedAvoids is empty when the recipe is clear', () => {
+  assert.deepEqual(violatedAvoids(eggRolls, [avoid('Peanut')]), []);
+  assert.deepEqual(violatedAvoids(eggRolls, []), []);
+  assert.deepEqual(violatedAvoids(eggRolls, [vegetarian]), []);
+});
+
+test('an avoided allergen hides recipes that contain it', () => {
+  const result = resultFor(eggRolls, [avoid('Egg')]);
+  assert.equal(result.exactMatch, false);
+  assert.deepEqual(result.changedFilters, [avoid('Egg')]);
+});
+
+test('an avoided allergen does not require the tag on other recipes', () => {
+  const result = resultFor(achiote, [avoid('Egg')]);
+  assert.equal(result.exactMatch, true);
+  assert.deepEqual(result.changedFilters, []);
+});
+
+test('avoided allergens combine with cuisine OR and other filters', () => {
+  const chinese = { type: 'cuisine', name: 'Chinese' };
+  const dairyFree = { type: 'diet', name: 'Dairy-free' };
+  assert.equal(
+    resultFor(eggRolls, [chinese, italian, dairyFree, avoid('Peanut')])
+      .exactMatch,
+    true
+  );
+  assert.equal(resultFor(eggRolls, [chinese, avoid('Soy')]).exactMatch, false);
+});
+
+test('getRecipeResult never suggests a recipe with an avoided allergen', () => {
+  for (let i = 0; i < 25; i++) {
+    const result = getRecipeResult([eggRolls, achiote], [avoid('Egg')]);
+    assert.equal(result?.recipe.id, 'achiote');
+  }
+});
+
+test('getRecipeResult returns null instead of relaxing an allergen', () => {
+  assert.equal(getRecipeResult([eggRolls], [avoid('Egg')]), null);
+  assert.equal(
+    getRecipeResult([eggRolls, bread], [avoid('Egg'), avoid('Gluten')]),
+    null
+  );
+});
+
+test('getRecipeResult still relaxes other filters around an allergen', () => {
+  const result = getRecipeResult([eggRolls, achiote], [italian, avoid('Egg')]);
+  assert.equal(result?.recipe.id, 'achiote');
+  assert.equal(result?.exactMatch, false);
+});
+
+test('Pregnancy stays required alongside avoided allergens', () => {
+  assert.equal(
+    getRecipeResult([eggRolls, achiote, bread], [pregnancy, avoid('Egg')])
+      ?.recipe.id,
+    'bread'
+  );
+  assert.equal(
+    getRecipeResult([achiote, bread], [pregnancy, avoid('Gluten')]),
+    null
+  );
+});
+
+test('normalizeAvoidFilters converts old "may contain" picks', () => {
+  assert.deepEqual(
+    normalizeAvoidFilters([{ type: 'allergen_possible', name: 'Gluten' }]),
+    [avoid('Gluten')]
+  );
+});
+
+test('normalizeAvoidFilters dedupes and leaves other filters alone', () => {
+  assert.deepEqual(
+    normalizeAvoidFilters([
+      { type: 'allergen_possible', name: 'Gluten' },
+      avoid('Gluten'),
+      italian,
+    ]),
+    [avoid('Gluten'), italian]
+  );
+  assert.deepEqual(normalizeAvoidFilters([]), []);
 });
