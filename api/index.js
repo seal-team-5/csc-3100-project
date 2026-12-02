@@ -187,6 +187,64 @@ var recipeSchema = new Schema2(
 );
 var recipeSchema_default = mongoose3.models.Recipe || mongoose3.model("Recipe", recipeSchema);
 
+// packages/server/changePassword.js
+import bcrypt2 from "bcrypt";
+import { rateLimit } from "express-rate-limit";
+
+// packages/server/password.js
+import bcrypt from "bcrypt";
+var BCRYPT_ROUNDS = 12;
+function validPassword(password) {
+  return typeof password === "string" && [...password].length >= 8 && Buffer.byteLength(password, "utf8") <= 72;
+}
+async function hashPassword(password) {
+  if (!validPassword(password)) {
+    throw new Error(
+      "Password must have at least 8 characters and at most 72 UTF-8 bytes."
+    );
+  }
+  return bcrypt.hash(password, BCRYPT_ROUNDS);
+}
+
+// packages/server/changePassword.js
+function registerChangePassword(app, User) {
+  const limiter = rateLimit({
+    windowMs: 15 * 60 * 1e3,
+    limit: 10,
+    skipSuccessfulRequests: true,
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+    message: { error: "Too many attempts. Try again in 15 minutes." }
+  });
+  app.post("/api/auth/change-password", limiter, async (req, res) => {
+    if (!req.session?.userId)
+      return res.status(401).json({ error: "Please log in." });
+    const { currentPassword, newPassword } = req.body || {};
+    if (typeof currentPassword !== "string" || !currentPassword || Buffer.byteLength(currentPassword, "utf8") > 72)
+      return res.status(400).json({ error: "Enter your current password." });
+    if (!validPassword(newPassword))
+      return res.status(400).json({
+        error: "New password must be at least 8 characters and no more than 72 UTF-8 bytes."
+      });
+    const user = await User.findById(req.session.userId).select("+password");
+    if (!user) return res.status(401).json({ error: "Please log in." });
+    if (!user.password)
+      return res.status(400).json({
+        error: "This account uses Google sign-in and does not have a password to change."
+      });
+    if (!await bcrypt2.compare(currentPassword, user.password))
+      return res.status(400).json({ error: "Current password is incorrect." });
+    const password = await hashPassword(newPassword);
+    const updated = await User.updateOne(
+      { _id: user._id, password: user.password },
+      { $set: { password } }
+    );
+    if (!updated.matchedCount)
+      return res.status(409).json({ error: "Your password changed. Please try again." });
+    return res.json({ message: "Password changed." });
+  });
+}
+
 // packages/shared/recipeFilters.ts
 var FILTER_GROUPS = [
   { type: "cuisine", label: "Cuisine" },
@@ -667,22 +725,7 @@ async function sendNotificationEmail({ to, subject, text }) {
 }
 
 // packages/server/app.js
-import bcrypt2 from "bcrypt";
-
-// packages/server/password.js
-import bcrypt from "bcrypt";
-var BCRYPT_ROUNDS = 12;
-function validPassword(password) {
-  return typeof password === "string" && [...password].length >= 8 && Buffer.byteLength(password, "utf8") <= 72;
-}
-async function hashPassword(password) {
-  if (!validPassword(password)) {
-    throw new Error(
-      "Password must have at least 8 characters and at most 72 UTF-8 bytes."
-    );
-  }
-  return bcrypt.hash(password, BCRYPT_ROUNDS);
-}
+import bcrypt3 from "bcrypt";
 
 // packages/server/googleAuth.js
 import {
@@ -849,7 +892,7 @@ function registerGoogleAuth(app, {
 // packages/server/serverSetup.js
 import express from "express";
 import session from "express-session";
-import { rateLimit } from "express-rate-limit";
+import { rateLimit as rateLimit2 } from "express-rate-limit";
 import { fileURLToPath } from "node:url";
 var publicDirectory = fileURLToPath(
   new URL("../client/dist/", import.meta.url)
@@ -908,7 +951,7 @@ function configureServer({
       }
     })
   );
-  const loginLimiter = rateLimit({
+  const loginLimiter = rateLimit2({
     windowMs: 15 * 60 * 1e3,
     limit: 10,
     skipSuccessfulRequests: true,
@@ -916,7 +959,7 @@ function configureServer({
     legacyHeaders: false,
     message: { error: "Too many login attempts. Try again in 15 minutes." }
   });
-  const registerLimiter = rateLimit({
+  const registerLimiter = rateLimit2({
     windowMs: 60 * 60 * 1e3,
     limit: 5,
     standardHeaders: "draft-8",
@@ -949,7 +992,7 @@ function finishServer(app, { clientDirectory = publicDirectory } = {}) {
 }
 
 // packages/server/app.js
-var dummyHash = await bcrypt2.hash(
+var dummyHash = await bcrypt3.hash(
   "unused-password-for-timing-only",
   BCRYPT_ROUNDS
 );
@@ -965,6 +1008,7 @@ function createApp(options) {
     return User.findById(req.session.userId);
   }
   const { app, loginLimiter, registerLimiter } = configureServer(options);
+  registerChangePassword(app, User);
   app.get("/api/user", async (req, res) => {
     const user = await getAuthenticatedUser(req);
     if (!user) {
@@ -1264,7 +1308,7 @@ function createApp(options) {
       return res.status(401).json({ error: "Invalid email or password." });
     }
     const user = await User.findOne({ email }).select("+password");
-    const matches = await bcrypt2.compare(password, user?.password || dummyHash);
+    const matches = await bcrypt3.compare(password, user?.password || dummyHash);
     if (!user || !matches) {
       return res.status(401).json({ error: "Invalid email or password." });
     }

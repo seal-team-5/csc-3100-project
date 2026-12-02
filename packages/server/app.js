@@ -1,3 +1,4 @@
+import { registerChangePassword } from './changePassword.js';
 import { recipeInput } from './recipeInput.js';
 import { sendNotificationEmail } from './notificationService.js';
 import bcrypt from 'bcrypt';
@@ -33,6 +34,7 @@ export function createApp(options) {
   }
 
   const { app, loginLimiter, registerLimiter } = configureServer(options);
+  registerChangePassword(app, User);
 
   // Returns the signed-in user's public data and favorite recipe IDs.
   app.get('/api/user', async (req, res) => {
@@ -350,7 +352,7 @@ export function createApp(options) {
     );
 
     const shouldNotify =
-       status === 'in-progress' && existing?.status !== 'in-progress';
+      status === 'in-progress' && existing?.status !== 'in-progress';
 
     if (existing) {
       existing.recipeId = recipe._id;
@@ -372,10 +374,10 @@ export function createApp(options) {
     // Send a grocery notification only if the user enabled it.
     if (shouldNotify && user.settings?.notifications?.groceryItems === true) {
       try {
-      await sendEmail({
-        to: user.email,
-        subject: `Grocery list updated: ${recipe.Name}`,
-        text: `Hi ${user.username},
+        await sendEmail({
+          to: user.email,
+          subject: `Grocery list updated: ${recipe.Name}`,
+          text: `Hi ${user.username},
 
     You added ${recipe.Name} to your recipes in progress.
 
@@ -386,8 +388,8 @@ export function createApp(options) {
     RecipeMe`,
         });
       } catch (error) {
-    // Email failure should not prevent the progress update.
-    console.error('Unable to send grocery notification:', error.message);
+        // Email failure should not prevent the progress update.
+        console.error('Unable to send grocery notification:', error.message);
       }
     }
 
@@ -418,7 +420,6 @@ export function createApp(options) {
 
     return res.json({ recipeProgress: user.recipeProgress });
   });
-
 
   // Register: validate input, hash the password, then save the user.
   app.post('/api/auth/register', registerLimiter, async (req, res) => {
