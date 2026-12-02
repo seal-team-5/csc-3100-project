@@ -6,6 +6,7 @@ import {
   PREGNANCY_FILTER,
 } from '../shared/recipeFilters.ts';
 import { hashPassword, validPassword, BCRYPT_ROUNDS } from './password.js';
+import { registerGoogleAuth } from './googleAuth.js';
 import {
   configureServer,
   finishServer,
@@ -719,6 +720,17 @@ export function createApp(options) {
     });
   });
 
+  // Google sign-in. Does nothing useful unless the client ID and secret are set.
+  registerGoogleAuth(app, {
+    User,
+    clientId: options.googleClientId,
+    clientSecret: options.googleClientSecret,
+    appOrigin: options.appOrigin,
+    sessionSecret: options.sessionSecret,
+    production,
+    fetchImpl: options.fetchImpl,
+  });
+
   return finishServer(app, options);
 }
 
@@ -770,9 +782,7 @@ function validList(value) {
     value.length <= 30 &&
     value.every(
       (item) =>
-        typeof item === 'string' &&
-        item.trim().length > 0 &&
-        item.length <= 60
+        typeof item === 'string' && item.trim().length > 0 && item.length <= 60
     )
   );
 }
@@ -804,9 +814,7 @@ function publicSettings(user) {
 
     preferredFilters: normalizeRecipeFilters(s.preferredFilters),
 
-    ...Object.fromEntries(
-      LIST_FIELDS.map((key) => [key, [...(s[key] || [])]])
-    ),
+    ...Object.fromEntries(LIST_FIELDS.map((key) => [key, [...(s[key] || [])]])),
 
     notifications: Object.fromEntries(
       NOTIFICATION_KEYS.map((key) => [
