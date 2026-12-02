@@ -36,8 +36,21 @@ async function fixture(t, appOrigin = origin) {
           records.find((record) => record.email === email) || null,
       };
     },
-    async findById(id) {
-      return records.find((record) => record._id === id) || null;
+    findById(id) {
+      const find = async () =>
+        records.find((record) => record._id === id) || null;
+      return {
+        select: find,
+        then: (resolve, reject) => find().then(resolve, reject),
+      };
+    },
+    async updateOne(query, update) {
+      const record = records.find(
+        (item) => item._id === query._id && item.password === query.password
+      );
+      if (!record) return { matchedCount: 0 };
+      record.password = update.$set.password;
+      return { matchedCount: 1 };
     },
   };
   const server = createApp({
@@ -246,4 +259,61 @@ test('accepts the configured preview origin and rejects a different host alias',
     body: { email: registration.email, password },
   });
   assert.equal(login.status, 200);
+});
+
+test('change password requires authentication and current password, then replaces the bcrypt hash', async (t) => {
+  const { request, records } = await fixture(t);
+  const endpoint = '/api/auth/change-password';
+  const send = (cookie, currentPassword, newPassword) =>
+    request(endpoint, {
+      method: 'POST',
+      cookie,
+      body: { currentPassword, newPassword },
+    });
+  assert.equal(
+    (await send(undefined, password, 'new password 123')).status,
+    401
+  );
+  await request('/api/auth/register', { method: 'POST', body: registration });
+  const login = await request('/api/auth/login', {
+    method: 'POST',
+    body: { email: registration.email, password },
+  });
+  const cookie = login.headers.get('set-cookie').split(';')[0];
+  const original = records[0].password;
+  assert.equal(
+    (await send(cookie, 'wrong password', 'new password 123')).status,
+    400
+  );
+  assert.equal((await send(cookie, password, 'short')).status, 400);
+  assert.equal(records[0].password, original);
+  assert.equal((await send(cookie, password, 'new password 123')).status, 200);
+  assert.notEqual(records[0].password, 'new password 123');
+  assert.equal(
+    await bcrypt.compare('new password 123', records[0].password),
+    true
+  );
+  assert.equal(
+    (
+      await request('/api/auth/login', {
+        method: 'POST',
+        body: { email: registration.email, password },
+      })
+    ).status,
+    401
+  );
+  assert.equal(
+    (
+      await request('/api/auth/login', {
+        method: 'POST',
+        body: { email: registration.email, password: 'new password 123' },
+      })
+    ).status,
+    200
+  );
+  delete records[0].password;
+  assert.match(
+    (await (await send(cookie, password, 'another password')).json()).error,
+    /Google sign-in/
+  );
 });

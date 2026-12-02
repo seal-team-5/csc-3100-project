@@ -11,15 +11,22 @@ const passwordHash = await bcrypt.hash(password, 12);
 const pasta = '000000000000000000000001';
 const soup = '000000000000000000000002';
 
-async function fixture(t, recipeProgress) {
+
+async function fixture(t, recipeProgress, emailSender) {
   const user = {
     _id: '1',
     username: 'Cook',
     email: 'cook@example.test',
     password: passwordHash,
     recipeProgress,
+    settings: {
+      notifications: {
+        groceryItems: true,
+      },
+    },
     async save() {},
   };
+
   const User = {
     findById: async (id) => (String(id) === '1' ? user : null),
     findOne: ({ email }) => ({
@@ -29,11 +36,25 @@ async function fixture(t, recipeProgress) {
   const names = { [pasta]: 'Pasta', [soup]: 'Soup' };
   const Recipe = {
     findById: async (id) =>
-      names[String(id)] ? { _id: id, Name: names[String(id)] } : null,
+      names[String(id)]
+        ? {
+            _id: id,
+            Name: names[String(id)],
+            Ingredients: ['Pasta', 'Tomato sauce'],
+          }
+        : null,
   };
+
+  const sentEmails = [];
+
+  const sendEmail = emailSender || (async (email) => {
+    sentEmails.push(email);
+  });
+
   const server = createApp({
     User,
     Recipe,
+    sendEmail,
     sessionStore: new session.MemoryStore(),
     sessionSecret: 'progress-test-secret-at-least-32-bytes!!',
     appOrigin: origin,
@@ -64,7 +85,7 @@ async function fixture(t, recipeProgress) {
     });
     return response.headers.get('set-cookie').split(';')[0];
   };
-  return { request, login, user };
+  return { request, login, user, sentEmails };
 }
 
 test('DELETE /api/recipe-progress/:id requires login', async (t) => {
@@ -123,4 +144,86 @@ test('DELETE for a recipe with no progress is a harmless no-op', async (t) => {
   });
   assert.equal(response.status, 200);
   assert.equal((await response.json()).recipeProgress.length, 1);
+});
+
+test('POST sends a grocery notification when enabled', async (t) => {
+  const { request, login, sentEmails } = await fixture(t, []);
+  const cookie = await login();
+
+  const response = await request('/api/recipe-progress', {
+    method: 'POST',
+    cookie,
+    body: {
+      recipeId: pasta,
+      status: 'in-progress',
+    },
+  });
+
+  assert.equal(response.status, 200);
+  assert.equal(sentEmails.length, 1);
+  assert.equal(sentEmails[0].to, 'cook@example.test');
+  assert.equal(sentEmails[0].subject, 'Grocery list updated: Pasta');
+  assert.match(sentEmails[0].text, /Tomato sauce/);
+});
+
+test('POST does not send duplicate grocery notifications', async (t) => {
+  const { request, login, sentEmails } = await fixture(t, [
+    {
+      recipeId: pasta,
+      recipeName: 'Pasta',
+      status: 'in-progress',
+    },
+  ]);
+
+  const cookie = await login();
+
+  const response = await request('/api/recipe-progress', {
+    method: 'POST',
+    cookie,
+    body: { recipeId: pasta, status: 'in-progress' },
+  });
+
+  assert.equal(response.status, 200);
+  assert.equal(sentEmails.length, 0);
+});
+
+test('POST does not send grocery notifications when disabled', async (t) => {
+  const { request, login, user, sentEmails } = await fixture(t, []);
+
+  user.settings.notifications.groceryItems = false;
+
+  const cookie = await login();
+
+  const response = await request('/api/recipe-progress', {
+    method: 'POST',
+    cookie,
+    body: { recipeId: pasta, status: 'in-progress' },
+  });
+
+  assert.equal(response.status, 200);
+  assert.equal(sentEmails.length, 0);
+});
+
+test('POST succeeds even when grocery notification email fails', async (t) => {
+  const failingEmailSender = async () => {
+    throw new Error('Email provider unavailable');
+  };
+
+  const { request, login, user } = await fixture(
+    t,
+    [],
+    failingEmailSender
+  );
+
+  const cookie = await login();
+
+  const response = await request('/api/recipe-progress', {
+    method: 'POST',
+    cookie,
+    body: { recipeId: pasta, status: 'in-progress' },
+  });
+
+  assert.equal(response.status, 200);
+  assert.equal(user.recipeProgress.length, 1);
+  assert.equal(user.recipeProgress[0].status, 'in-progress');
 });

@@ -42,14 +42,50 @@ export function filterMatches(recipe: RecipeSummary, selected: RecipeFilter) {
   );
 }
 
+// Allergen filters are "avoid" filters: picking Egg hides recipes that
+// contain or may contain egg, instead of requiring the tag.
+const AVOID_TYPES = ['allergen', 'allergen_possible'];
+export const isAvoidFilter = (filter: RecipeFilter) =>
+  AVOID_TYPES.includes(filter.type);
+
+// Old saved "May contain" picks are now plain exclusions (deduplicated).
+export function normalizeAvoidFilters(filters: RecipeFilter[]): RecipeFilter[] {
+  const seen = new Set<string>();
+  return filters
+    .map((filter) =>
+      filter.type === 'allergen_possible'
+        ? { ...filter, type: 'allergen' }
+        : filter
+    )
+    .filter((filter) => {
+      const key = `${filter.type}:${filter.name}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+}
+
+// The avoided allergens this recipe contains (or may contain).
+export function violatedAvoids(recipe: RecipeSummary, filters: RecipeFilter[]) {
+  return filters.filter(
+    (avoid) =>
+      isAvoidFilter(avoid) &&
+      recipe.filters.some(
+        (tag) => isAvoidFilter(tag) && tag.name === avoid.name
+      )
+  );
+}
+
 export function resultFor(
   recipe: RecipeSummary,
   filters: RecipeFilter[]
 ): RecipeResult {
   const cuisineFilters = filters.filter((f) => f.type === 'cuisine');
-  const otherFilters = filters.filter((f) => f.type !== 'cuisine');
+  const otherFilters = filters.filter(
+    (f) => f.type !== 'cuisine' && !isAvoidFilter(f)
+  );
 
-  // switch cuisines to OR instead of AND: one match is enough (or no cuisine selected at all)
+  // cuisines are OR: one match is enough (or no cuisine selected at all)
   const cuisineSatisfied =
     cuisineFilters.length === 0 ||
     cuisineFilters.some((filter) => filterMatches(recipe, filter));
@@ -57,6 +93,7 @@ export function resultFor(
   const changedFilters = [
     ...(cuisineSatisfied ? [] : cuisineFilters),
     ...otherFilters.filter((filter) => !filterMatches(recipe, filter)),
+    ...violatedAvoids(recipe, filters),
   ];
 
   return { recipe, exactMatch: changedFilters.length === 0, changedFilters };
@@ -73,9 +110,14 @@ export function getRecipeResult(
       filter.type === PREGNANCY_FILTER.type &&
       filter.name === PREGNANCY_FILTER.name
   );
+  // Avoided allergens are never relaxed, even for a closest match.
+  const safe = recipes.filter(
+    (recipe) => violatedAvoids(recipe, filters).length === 0
+  );
   const eligible = pregnancySelected
-    ? recipes.filter((recipe) => filterMatches(recipe, PREGNANCY_FILTER))
-    : recipes;
+    ? safe.filter((recipe) => filterMatches(recipe, PREGNANCY_FILTER))
+    : safe;
+
   if (!eligible.length) return null;
   const ranked = eligible.map((recipe) => resultFor(recipe, filters));
   const fewestChanges = Math.min(

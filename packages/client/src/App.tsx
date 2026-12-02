@@ -9,9 +9,12 @@ import {
 } from 'react-router-dom';
 import Home from './pages/Home';
 import History from './pages/History';
+import GroceryList from './pages/GroceryList';
 import Login from './pages/Login';
 import Favorites from './pages/Favorites';
 import Settings from './pages/Settings';
+import NotFound from './pages/NotFound';
+import ErrorBoundary from './components/ErrorBoundary';
 import './App.css';
 import './pages/History.css';
 
@@ -59,7 +62,9 @@ function Layout() {
         </div>
       </nav>
       <main className="app-content">
-        <Outlet />
+        <ErrorBoundary key={location.pathname}>
+          <Outlet />
+        </ErrorBoundary>
       </main>
     </>
   );
@@ -71,11 +76,12 @@ function App() {
       <Routes>
         <Route element={<Layout />}>
           <Route path="/" element={<Home />} />
-          <Route path="/grocery-list" element={<h1>Grocery List</h1>} />
+          <Route path="/grocery-list" element={<GroceryList />} />
           <Route path="/history" element={<History />} />
           <Route path="/favorites" element={<Favorites />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="/login" element={<Login />} />
+          <Route path="*" element={<NotFound />} />
         </Route>
       </Routes>
     </BrowserRouter>

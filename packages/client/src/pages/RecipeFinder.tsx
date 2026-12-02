@@ -1,9 +1,26 @@
+import { LOGIN_REQUIRED } from '../lib/auth';
 import { useEffect, useMemo, useState } from 'react';
 import RecipeCard from '../components/RecipeCard';
+import CreateRecipeDialog from '../components/CreateRecipeDialog';
 import RecipeDialog from '../components/RecipeDialog';
 import Pagination from '../components/Pagination';
-import { FILTER_GROUPS, PREGNANCY_FILTER } from '../../../shared/recipeFilters';
-import { compareByRating, getRecipeResult, resultFor } from '../lib/recipes';
+import {
+  EmptyState,
+  ErrorState,
+  RecipeGridSkeleton,
+} from '../components/PageState';
+import {
+  ALLERGENS,
+  FILTER_GROUPS,
+  PREGNANCY_FILTER,
+} from '../../../shared/recipeFilters';
+import {
+  compareByRating,
+  getRecipeResult,
+  isAvoidFilter,
+  resultFor,
+  normalizeAvoidFilters,
+} from '../lib/recipes';
 import type {
   RecipeFilter,
   RecipeProgress,
@@ -17,7 +34,9 @@ type SummaryResponse = {
 };
 const PAGE_SIZE = 12;
 const filterLabel = (type: string) =>
-  FILTER_GROUPS.find((group) => group.type === type)?.label || type;
+  type === 'allergen' || type === 'allergen_possible'
+    ? 'Exclude'
+    : FILTER_GROUPS.find((group) => group.type === type)?.label || type;
 
 export default function RecipeFinder({ username }: { username?: string }) {
   const [recipes, setRecipes] = useState<RecipeSummary[]>([]);
@@ -31,6 +50,7 @@ export default function RecipeFinder({ username }: { username?: string }) {
   const [expandedFilters, setExpandedFilters] = useState(false);
   const [filterSearch, setFilterSearch] = useState('');
   const [recipeResult, setRecipeResult] = useState<RecipeResult | null>(null);
+  const [isSuggestion, setIsSuggestion] = useState(false);
   const [progress, setProgress] = useState<RecipeProgress[]>([]);
   const [favoriteIds, setFavoriteIds] = useState<string[]>([]);
   const [page, setPage] = useState(1);
@@ -40,24 +60,42 @@ export default function RecipeFinder({ username }: { username?: string }) {
       filter.type === PREGNANCY_FILTER.type &&
       filter.name === PREGNANCY_FILTER.name
   );
-  const visibleGroups = FILTER_GROUPS.map((group) => ({
-    ...group,
-    names: (filterGroups[group.type] || []).filter((name) =>
-      name.toLowerCase().includes(filterSearch.trim().toLowerCase())
-    ),
-  })).filter((group) => group.names.length > 0);
+
+  const visibleGroups = FILTER_GROUPS.filter(
+    (group) => group.type !== 'allergen_possible'
+  )
+    .map((group) => ({
+      ...group,
+      names: (group.type === 'allergen'
+        ? [...ALLERGENS]
+        : filterGroups[group.type] || []
+      ).filter((name) =>
+        name.toLowerCase().includes(filterSearch.trim().toLowerCase())
+      ),
+    }))
+    .filter((group) => group.names.length > 0);
+
+  const [creatingRecipe, setCreatingRecipe] = useState(false);
+  const [creationMessage, setCreationMessage] = useState('');
 
   useEffect(() => {
+    const controller = new AbortController();
     async function loadFavoriteIds() {
-      const response = await fetch('/api/user');
-
-      if (!response.ok) return;
-
-      const data = await response.json();
-      setFavoriteIds(data.user.favorites || []);
+      try {
+        const response = await fetch('/api/user', {
+          signal: controller.signal,
+        });
+        if (!response.ok) return; // guests have no favorites
+        const data = await response.json();
+        if (!controller.signal.aborted)
+          setFavoriteIds(data.user.favorites || []);
+      } catch {
+        /* Favorites are optional; the Favorite button reports its own errors. */
+      }
     }
 
     void loadFavoriteIds();
+    return () => controller.abort();
   }, []);
 
   useEffect(() => {
@@ -66,7 +104,9 @@ export default function RecipeFinder({ username }: { username?: string }) {
         const response = await fetch('/api/settings');
         if (!response.ok) return; // guests or logged-out users: no preselection
         const data = await response.json();
-        const saved: RecipeFilter[] = data.settings?.preferredFilters ?? [];
+        const saved = normalizeAvoidFilters(
+          data.settings?.preferredFilters ?? []
+        );
         // Don't override anything the user already toggled while this loaded.
         setSelectedFilters((current) => (current.length ? current : saved));
       } catch {
@@ -163,8 +203,10 @@ export default function RecipeFinder({ username }: { username?: string }) {
         : [...current, filter]
     );
   };
-  const openRecipe = (recipe: RecipeSummary) =>
+  const openRecipe = (recipe: RecipeSummary) => {
+    setIsSuggestion(false);
     setRecipeResult(resultFor(recipe, selectedFilters));
+  };
   const showRecipe = () => {
     const result = getRecipeResult(
       recipes,
@@ -172,12 +214,15 @@ export default function RecipeFinder({ username }: { username?: string }) {
       recipeResult?.recipe.id
     );
     setRecipeResult(result);
+    setIsSuggestion(true);
     setHistoryError('');
     if (!result) {
       setHistoryError(
         pregnancySelected
           ? 'No recipes are currently tagged for Pregnancy.'
-          : 'No recipes are available yet.'
+          : selectedFilters.some(isAvoidFilter)
+            ? 'No recipes are free of the allergens you chose.'
+            : 'No recipes are available yet.'
       );
       return;
     }
@@ -188,7 +233,7 @@ export default function RecipeFinder({ username }: { username?: string }) {
     })
       .then((response) => {
         if (response.status === 401) {
-          setHistoryError('Sign in to save generated recipes to History.');
+          setHistoryError(LOGIN_REQUIRED);
         } else if (!response.ok) {
           setHistoryError('This recipe could not be saved to History.');
         }
@@ -199,20 +244,33 @@ export default function RecipeFinder({ username }: { username?: string }) {
   };
 
   return (
-    <section>
+    <section className="home-page">
       {historyError && <p role="status">{historyError}</p>}
+      {creationMessage && <p role="status">{creationMessage}</p>}
       <div className="home-intro">
         <h1>
           {username ? `Hello, ${username}!` : 'Find your next favorite recipe'}
         </h1>
-        <button
-          className="primary-button show-recipe-button"
-          disabled={loading || !!error || !recipes.length}
-          onClick={showRecipe}
-          type="button"
-        >
-          Show me a recipe!
-        </button>
+        <div className="home-recipe-actions">
+          <button
+            className="primary-button show-recipe-button"
+            disabled={loading || !!error || !recipes.length}
+            onClick={showRecipe}
+            type="button"
+          >
+            Show me a recipe!
+          </button>
+          <button
+            className="secondary-button add-recipe-button"
+            type="button"
+            onClick={() => {
+              setCreationMessage('');
+              setCreatingRecipe(true);
+            }}
+          >
+            Add a recipe
+          </button>
+        </div>
       </div>
       <section className="panel" aria-labelledby="filter-heading">
         <div className="filter-panel-header">
@@ -253,7 +311,7 @@ export default function RecipeFinder({ username }: { username?: string }) {
               className="selected-filter"
               key={`${filter.type}-${filter.name}`}
               onClick={() => toggleFilter(filter)}
-              aria-label={`Remove ${filter.type}: ${filter.name}`}
+              aria-label={`Remove ${filterLabel(filter.type)}: ${filter.name}`}
               type="button"
             >
               {filterLabel(filter.type)}: {filter.name}
@@ -261,6 +319,14 @@ export default function RecipeFinder({ username }: { username?: string }) {
             </button>
           ))}
         </div>
+
+        {selectedFilters.some(isAvoidFilter) && (
+          <p className="allergen-note" role="note">
+            Allergen info comes from recipe tags and may be incomplete. Always
+            check the ingredients.
+          </p>
+        )}
+
         <div
           className="filter-groups"
           id="recipe-filter-options"
@@ -278,7 +344,9 @@ export default function RecipeFinder({ username }: { username?: string }) {
           </label>
           {visibleGroups.map(({ type, names }) => (
             <fieldset className="filter-group" key={type}>
-              <legend>{filterLabel(type)}</legend>
+              <legend>
+                {type === 'allergen' ? 'Exclude allergens' : filterLabel(type)}
+              </legend>
               <div className="filter-options">
                 {names.map((name) => {
                   const selected = selectedFilters.some(
@@ -306,22 +374,13 @@ export default function RecipeFinder({ username }: { username?: string }) {
           )}
         </div>
       </section>
-      {loading && (
-        <p role="status" className="recipe-state">
-          Loading recipes…
-        </p>
-      )}
-      {error && (
-        <div role="alert" className="recipe-state">
-          <p>{error}</p>
-          <button
-            className="secondary-button"
-            onClick={() => setReload((value) => value + 1)}
-            type="button"
-          >
-            Retry
-          </button>
-        </div>
+      {loading && <RecipeGridSkeleton label="Loading recipes…" count={8} />}
+      {!loading && error && (
+        <ErrorState
+          message={error}
+          onRetry={() => setReload((value) => value + 1)}
+          retryLabel="Retry"
+        />
       )}
       {!loading && !error && (
         <>
@@ -364,14 +423,30 @@ export default function RecipeFinder({ username }: { username?: string }) {
               </span>
             </div>
             {!recipes.length ? (
-              <p className="recipe-state">No recipes are available yet.</p>
+              <EmptyState
+                title="No recipes yet"
+                message="There are no recipes in the community collection yet. Be the first to add one!"
+              >
+                <button
+                  className="secondary-button"
+                  onClick={() => {
+                    setCreationMessage('');
+                    setCreatingRecipe(true);
+                  }}
+                  type="button"
+                >
+                  Add a recipe
+                </button>
+              </EmptyState>
             ) : !matches.length ? (
-              <div className="recipe-state">
-                <p>
-                  {pregnancySelected
+              <EmptyState
+                title="No matching recipes"
+                message={
+                  pregnancySelected
                     ? 'No recipes match these filters. Suggestions will keep Pregnancy selected and only use recipes carrying that tag.'
-                    : 'No recipes match every filter. Clear a filter to browse more, or choose “Show me a recipe” for the closest match.'}
-                </p>
+                    : 'No recipes match every filter. Clear a filter to browse more, or choose “Show me a recipe” for the closest match.'
+                }
+              >
                 <button
                   className="secondary-button"
                   onClick={() => {
@@ -382,7 +457,7 @@ export default function RecipeFinder({ username }: { username?: string }) {
                 >
                   Clear filters
                 </button>
-              </div>
+              </EmptyState>
             ) : (
               <>
                 <div className="recipe-grid">
@@ -404,11 +479,27 @@ export default function RecipeFinder({ username }: { username?: string }) {
           </section>
         </>
       )}
+      {creatingRecipe && (
+        <CreateRecipeDialog
+          filterGroups={filterGroups}
+          onClose={() => setCreatingRecipe(false)}
+          onCreated={(recipe) => {
+            setCreatingRecipe(false);
+            setRecipes((current) => [...current, recipe]);
+            setCreationMessage(
+              'Recipe saved! It is now available to the RecipeMe community.'
+            );
+            setIsSuggestion(false);
+            setRecipeResult(resultFor(recipe, []));
+          }}
+        />
+      )}
       {recipeResult && (
         <RecipeDialog
           result={recipeResult}
           onClose={() => setRecipeResult(null)}
           onRegenerate={showRecipe}
+          showRegenerate={isSuggestion}
           progress={progress}
           onProgress={setProgress}
           favoriteIds={favoriteIds}

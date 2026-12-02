@@ -75,3 +75,10 @@
   font-size: 12px;
   color: var(--recipe-muted);
 }
+
+.review-modal .review-form {
+  margin-top: 0;
+  padding: 28px;
+  overflow-y: auto;
+  min-height: 0;
+}

@@ -9,6 +9,15 @@ import RecipeModel from '../recipeSchema.ts';
 import { hashPassword } from '../password.js';
 import { createApp } from '../app.js';
 
+// Error code 26 means the collection is already gone, which is fine here.
+async function dropCollectionIfExists(connection, name) {
+  try {
+    await connection.dropCollection(name);
+  } catch (error) {
+    if (error.code !== 26) throw error;
+  }
+}
+
 test('MongoDB reviews survive backend restart, update without duplication, and open from History', async () => {
   const uri = process.env.MONGO_URI || process.env.MONGODB_URL;
   assert.ok(uri, 'Set MONGO_URI or MONGODB_URL to run this integration test.');
@@ -108,6 +117,25 @@ test('MongoDB reviews survive backend restart, update without duplication, and o
     const path = `/api/recipes/${recipe._id}/reviews`;
     await startServer();
     let cookie = await login(user.email);
+    const createdResponse = await request('/api/recipes', {
+      method: 'POST',
+      cookie,
+      body: {
+        name: 'Created via API ' + suffix,
+        ingredients: ['1 tomato'],
+        instructions: ['Slice and serve.'],
+      },
+    });
+    assert.equal(createdResponse.status, 201);
+    const createdRecipe = (await createdResponse.json()).recipe;
+    assert.equal(
+      (
+        await Recipe.collection.findOne({
+          _id: new mongoose.Types.ObjectId(createdRecipe.id),
+        })
+      ).Name,
+      createdRecipe.name
+    );
     assert.deepEqual(await (await request(path)).json(), {
       reviews: [],
       reviewCount: 0,
@@ -146,6 +174,10 @@ test('MongoDB reviews survive backend restart, update without duplication, and o
     await stopServer();
     await startServer();
     cookie = await login(user.email);
+    const createdDetail = await (
+      await request('/api/recipes/' + createdRecipe.id)
+    ).json();
+    assert.equal(createdDetail.recipe.name, createdRecipe.name);
     const generated = await (
       await request('/api/recipe-history', { cookie })
     ).json();
@@ -209,11 +241,7 @@ test('MongoDB reviews survive backend restart, update without duplication, and o
         assert.ok(
           /^codex_review_check_(users|recipes)_[a-f0-9]{16}$/.test(name)
         );
-        try {
-          await connection.dropCollection(name);
-        } catch (error) {
-          if (error.code !== 26) throw error;
-        }
+        await dropCollectionIfExists(connection, name);
       }
     } finally {
       await connection.close();
