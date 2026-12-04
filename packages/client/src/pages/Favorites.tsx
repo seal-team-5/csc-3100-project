@@ -120,8 +120,11 @@ export default function Favorites() {
     : null;
 
   return (
-    <section className="favorites-page" aria-labelledby="favorites-heading">
-      <h1 id="favorites-heading">Favorite Recipes</h1>
+    <section className="favorites-page">
+      <div className="page-heading">
+        <h1>Favorite Recipes</h1>
+        <p className="page-subtitle">Recipes you've saved, all in one place.</p>
+      </div>
 
       {loading && <RecipeGridSkeleton label="Loading favorites…" />}
 

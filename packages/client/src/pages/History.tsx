@@ -185,14 +185,24 @@ export default function History() {
   if (loggedOut)
     return (
       <section>
-        <h1>Recipe History</h1>
+        <div className="page-heading">
+          <h1>Recipe History</h1>
+          <p className="page-subtitle">
+            Recipes you've cooked and the suggestions you've been given.
+          </p>
+        </div>
         <LoginPrompt message="Log in to see the recipes you have completed and generated." />
       </section>
     );
 
   return (
     <section>
-      <h1>Recipe History</h1>
+      <div className="page-heading">
+        <h1>Recipe History</h1>
+        <p className="page-subtitle">
+          Recipes you've cooked and the suggestions you've been given.
+        </p>
+      </div>
       {openedRecipe && (
         <RecipeDialog
           result={{
@@ -319,7 +329,9 @@ export default function History() {
         aria-labelledby="generated-recipes-heading"
       >
         <h2 id="generated-recipes-heading">Previously generated recipes</h2>
-        <p>Your latest 100 recipe suggestions, newest first.</p>
+        <p className="section-subtitle">
+          Your latest 100 recipe suggestions, newest first.
+        </p>
         {generatedLoading && (
           <RecipeGridSkeleton label="Loading generated recipes…" count={3} />
         )}

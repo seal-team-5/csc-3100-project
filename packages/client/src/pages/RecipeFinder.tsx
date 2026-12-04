@@ -38,7 +38,13 @@ const filterLabel = (type: string) =>
     ? 'Exclude'
     : FILTER_GROUPS.find((group) => group.type === type)?.label || type;
 
-export default function RecipeFinder({ username }: { username?: string }) {
+export default function RecipeFinder({
+  username,
+  greetingPending = false,
+}: {
+  username?: string;
+  greetingPending?: boolean;
+}) {
   const [recipes, setRecipes] = useState<RecipeSummary[]>([]);
   const [filterGroups, setFilterGroups] = useState<Record<string, string[]>>(
     {}
@@ -248,7 +254,10 @@ export default function RecipeFinder({ username }: { username?: string }) {
       {historyError && <p role="status">{historyError}</p>}
       {creationMessage && <p role="status">{creationMessage}</p>}
       <div className="home-intro">
-        <h1>
+        <h1
+          className={greetingPending ? 'greeting-pending' : undefined}
+          aria-hidden={greetingPending || undefined}
+        >
           {username ? `Hello, ${username}!` : 'Find your next favorite recipe'}
         </h1>
         <div className="home-recipe-actions">
@@ -276,7 +285,9 @@ export default function RecipeFinder({ username }: { username?: string }) {
         <div className="filter-panel-header">
           <div>
             <h2 id="filter-heading">Preferences</h2>
-            <p>Quickly update the filters that shape your recipe matches.</p>
+            <p className="section-subtitle">
+              Quickly update the filters that shape your recipe matches.
+            </p>
           </div>
           {!!selectedFilters.length && (
             <button
