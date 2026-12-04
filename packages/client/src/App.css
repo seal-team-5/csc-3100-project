@@ -152,6 +152,31 @@
 .selected-filter span {
   font-size: 18px;
 }
+.selected-filter.saved {
+  border-color: var(--recipe-focus);
+}
+.pin-icon {
+  flex-shrink: 0;
+  color: var(--recipe-focus);
+}
+.saved-mark {
+  display: inline-flex;
+  align-items: center;
+}
+.saved-filters-note {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 12px 0 0;
+  color: var(--recipe-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.saved-filters-note a {
+  color: var(--recipe-ink);
+  font-weight: 600;
+}
 .filter-count {
   border-radius: 50%;
   background: var(--recipe-ink);

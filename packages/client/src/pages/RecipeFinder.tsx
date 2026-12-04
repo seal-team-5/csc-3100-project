@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import RecipeCard from '../components/RecipeCard';
 import CreateRecipeDialog from '../components/CreateRecipeDialog';
 import RecipeDialog from '../components/RecipeDialog';
@@ -32,6 +33,25 @@ type SummaryResponse = {
   filterGroups: Record<string, string[]>;
 };
 const PAGE_SIZE = 12;
+const sameFilter = (a: RecipeFilter, b: RecipeFilter) =>
+  a.type === b.type && a.name === b.name;
+
+// Small pin shown on filters that are saved in Settings.
+function PinIcon() {
+  return (
+    <svg
+      className="pin-icon"
+      width="12"
+      height="12"
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      aria-hidden="true"
+    >
+      <path d="M16 3a1 1 0 0 1 .7 1.7L15.4 6l2.1 4.2a2 2 0 0 1-.4 2.3l-.6.6a1 1 0 0 1-1.4 0L13 11.2 7.7 16.5l-1.6 3.9a.7.7 0 0 1-1.2.2l-.3-.3a.7.7 0 0 1 .2-1.2l3.9-1.6L12.0 12.2 10.3 10.5a1 1 0 0 1 0-1.4l.6-.6a2 2 0 0 1 2.3-.4L17.4 6.2 16.7 4.7A1 1 0 0 1 16 3z" />
+    </svg>
+  );
+}
+
 const filterLabel = (type: string) =>
   type === 'allergen' || type === 'allergen_possible'
     ? 'Exclude'
@@ -52,6 +72,8 @@ export default function RecipeFinder({
   const [error, setError] = useState('');
   const [reload, setReload] = useState(0);
   const [selectedFilters, setSelectedFilters] = useState<RecipeFilter[]>([]);
+  // Filters saved in Settings. These are "permanent": selected on every visit.
+  const [savedFilters, setSavedFilters] = useState<RecipeFilter[]>([]);
   const [expandedFilters, setExpandedFilters] = useState(false);
   const [filterSearch, setFilterSearch] = useState('');
   const [recipeResult, setRecipeResult] = useState<RecipeResult | null>(null);
@@ -60,6 +82,8 @@ export default function RecipeFinder({
   const [favoriteIds, setFavoriteIds] = useState<string[]>([]);
   const [page, setPage] = useState(1);
   const [historyError, setHistoryError] = useState('');
+  const isSaved = (filter: RecipeFilter) =>
+    savedFilters.some((item) => sameFilter(item, filter));
   const pregnancySelected = selectedFilters.some(
     (filter) =>
       filter.type === PREGNANCY_FILTER.type &&
@@ -112,6 +136,7 @@ export default function RecipeFinder({
         const saved = normalizeAvoidFilters(
           data.settings?.preferredFilters ?? []
         );
+        setSavedFilters(saved);
         // Don't override anything the user already toggled while this loaded.
         setSelectedFilters((current) => (current.length ? current : saved));
       } catch {
@@ -325,17 +350,28 @@ export default function RecipeFinder({
           </button>
           {selectedFilters.map((filter) => (
             <button
-              className="selected-filter"
+              className={`selected-filter ${isSaved(filter) ? 'saved' : ''}`}
               key={`${filter.type}-${filter.name}`}
               onClick={() => toggleFilter(filter)}
-              aria-label={`Remove ${filterLabel(filter.type)}: ${filter.name}`}
+              aria-label={`Remove ${filterLabel(filter.type)}: ${filter.name}${
+                isSaved(filter) ? ' (saved in Settings)' : ''
+              }`}
               type="button"
             >
+              {isSaved(filter) && <PinIcon />}
               {filterLabel(filter.type)}: {filter.name}
               <span aria-hidden="true">×</span>
             </button>
           ))}
         </div>
+
+        {savedFilters.length > 0 && (
+          <p className="saved-filters-note" role="note">
+            <PinIcon /> Pinned filters are saved in your{' '}
+            <Link to="/settings">Settings</Link> and are selected every time you
+            visit. Removing one here only lasts until you refresh.
+          </p>
+        )}
 
         {selectedFilters.some(isAvoidFilter) && (
           <p className="allergen-note" role="note">
@@ -369,6 +405,7 @@ export default function RecipeFinder({
                   const selected = selectedFilters.some(
                     (filter) => filter.type === type && filter.name === name
                   );
+                  const saved = isSaved({ type, name });
                   return (
                     <label
                       className={`filter-pill ${selected ? 'selected' : ''}`}
@@ -380,6 +417,14 @@ export default function RecipeFinder({
                         type="checkbox"
                       />
                       {name}
+                      {saved && (
+                        <span className="saved-mark" title="Saved in Settings">
+                          <PinIcon />
+                          <span className="state-visually-hidden">
+                            (saved in Settings)
+                          </span>
+                        </span>
+                      )}
                     </label>
                   );
                 })}
