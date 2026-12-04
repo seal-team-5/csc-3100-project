@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
-  BrowserRouter,
-  Routes,
-  Route,
+  createBrowserRouter,
+  RouterProvider,
   NavLink,
   Outlet,
   useLocation,
@@ -70,22 +69,25 @@ function Layout() {
   );
 }
 
+// A data router (instead of <BrowserRouter>) is required for useBlocker, which
+// the Settings page uses to warn about unsaved changes.
+const router = createBrowserRouter([
+  {
+    element: <Layout />,
+    children: [
+      { path: '/', element: <Home /> },
+      { path: '/grocery-list', element: <GroceryList /> },
+      { path: '/history', element: <History /> },
+      { path: '/favorites', element: <Favorites /> },
+      { path: '/settings', element: <Settings /> },
+      { path: '/login', element: <Login /> },
+      { path: '*', element: <NotFound /> },
+    ],
+  },
+]);
+
 function App() {
-  return (
-    <BrowserRouter>
-      <Routes>
-        <Route element={<Layout />}>
-          <Route path="/" element={<Home />} />
-          <Route path="/grocery-list" element={<GroceryList />} />
-          <Route path="/history" element={<History />} />
-          <Route path="/favorites" element={<Favorites />} />
-          <Route path="/settings" element={<Settings />} />
-          <Route path="/login" element={<Login />} />
-          <Route path="*" element={<NotFound />} />
-        </Route>
-      </Routes>
-    </BrowserRouter>
-  );
+  return <RouterProvider router={router} />;
 }
 
 export default App;
