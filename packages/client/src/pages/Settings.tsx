@@ -1,11 +1,11 @@
 import ChangePassword from '../components/ChangePassword';
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { FILTER_GROUPS, ALLERGENS } from '../../../shared/recipeFilters';
 import { normalizeAvoidFilters } from '../lib/recipes';
 import type { RecipeFilter } from '../lib/recipes';
-import { ErrorState, LoadingState } from '../components/PageState';
+import { ErrorState, LoadingState, LoginPrompt } from '../components/PageState';
 import './Settings.css';
 
 type UnitSystem = 'us' | 'metric';
@@ -229,9 +229,7 @@ export default function Settings() {
     return (
       <section className="settings-page">
         <h1>Settings</h1>
-        <p>
-          Please <Link to="/login">log in</Link> to manage your settings.
-        </p>
+        <LoginPrompt message="Log in to manage your settings." />
       </section>
     );
   if (loadError)

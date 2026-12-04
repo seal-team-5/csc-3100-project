@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { useLoggedIn } from '../lib/useLoggedIn';
 import type { Recipe, RecipeProgress, RecipeResult } from '../lib/recipes';
 import RecipeReview from '../pages/RecipeReview';
 import { RecipeImage } from './RecipeCard';
@@ -25,6 +27,7 @@ export default function RecipeDialog({
   onFavoritesChange: (favorites: string[]) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const loggedIn = useLoggedIn();
   const [loaded, setLoaded] = useState<{
     id: string;
     retry: number;
@@ -211,6 +214,7 @@ export default function RecipeDialog({
                     key={id}
                     recipeId={id}
                     recipeName={detail.name}
+                    canReview={loggedIn === true}
                   />
                 </section>
               </>
@@ -218,16 +222,24 @@ export default function RecipeDialog({
           </div>
         </div>
         <footer className="recipe-dialog-footer">
-          <RecipeActions
-            key={id}
-            recipeId={id}
-            recipeName={result.recipe.name}
-            favoriteIds={favoriteIds}
-            onFavoritesChange={onFavoritesChange}
-            progress={progress}
-            onProgress={onProgress}
-            onMessage={(text) => setStatusFeedback({ id, text })}
-          />
+          {loggedIn === true && (
+            <RecipeActions
+              key={id}
+              recipeId={id}
+              recipeName={result.recipe.name}
+              favoriteIds={favoriteIds}
+              onFavoritesChange={onFavoritesChange}
+              progress={progress}
+              onProgress={onProgress}
+              onMessage={(text) => setStatusFeedback({ id, text })}
+            />
+          )}
+          {loggedIn === false && (
+            <p className="recipe-login-note">
+              <Link to="/login">Log in</Link> to favorite recipes, track your
+              progress, and leave reviews.
+            </p>
+          )}
         </footer>
       </article>
       <p role="status" className="dialog-status">

@@ -1,4 +1,3 @@
-import { LOGIN_REQUIRED } from '../lib/auth';
 import { useEffect, useMemo, useState } from 'react';
 import RecipeCard from '../components/RecipeCard';
 import CreateRecipeDialog from '../components/CreateRecipeDialog';
@@ -238,9 +237,8 @@ export default function RecipeFinder({
       body: JSON.stringify({ recipeId: result.recipe.id }),
     })
       .then((response) => {
-        if (response.status === 401) {
-          setHistoryError(LOGIN_REQUIRED);
-        } else if (!response.ok) {
+        // Guests (401) simply don't get a History, so there is nothing to report.
+        if (!response.ok && response.status !== 401) {
           setHistoryError('This recipe could not be saved to History.');
         }
       })
@@ -251,8 +249,16 @@ export default function RecipeFinder({
 
   return (
     <section className="home-page">
-      {historyError && <p role="status">{historyError}</p>}
-      {creationMessage && <p role="status">{creationMessage}</p>}
+      {historyError && (
+        <p className="page-notice" role="status">
+          {historyError}
+        </p>
+      )}
+      {creationMessage && (
+        <p className="page-notice" role="status">
+          {creationMessage}
+        </p>
+      )}
       <div className="home-intro">
         <h1
           className={greetingPending ? 'greeting-pending' : undefined}
