@@ -102,7 +102,10 @@ export default function Favorites() {
 
   return (
     <section className="favorites-page">
-      <h1>Favorite Recipes</h1>
+      <div className="page-heading">
+        <h1>Favorite Recipes</h1>
+        <p className="page-subtitle">Recipes you've saved, all in one place.</p>
+      </div>
 
       {loading && <RecipeGridSkeleton label="Loading favorites…" />}
 

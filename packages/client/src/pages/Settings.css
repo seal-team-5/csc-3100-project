@@ -15,19 +15,6 @@
   margin-bottom: 16px;
 }
 
-.settings-header h1 {
-  margin-bottom: 4px;
-}
-
-.settings-header p,
-.settings-card > p {
-  color: var(--recipe-muted);
-}
-
-.settings-header p {
-  margin: 0;
-}
-
 .settings-card {
   margin: 16px 0;
 }

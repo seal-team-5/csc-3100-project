@@ -249,9 +249,9 @@ export default function Settings() {
     <section className="settings-page">
       <form id="settings-form" onSubmit={handleSubmit} aria-busy={saving}>
         <div className="settings-header">
-          <div>
+          <div className="page-heading">
             <h1>Settings</h1>
-            <p>
+            <p className="page-subtitle">
               Manage your profile, preferences, and how Recipe Me works for you.
             </p>
           </div>
@@ -268,7 +268,7 @@ export default function Settings() {
           className="settings-card panel"
         >
           <h2 id="profile-heading">Profile / Account</h2>
-          <p>
+          <p className="section-subtitle">
             Update the basics that keep your account and recipe experience
             personalized.
           </p>
@@ -345,7 +345,7 @@ export default function Settings() {
           className="settings-card panel"
         >
           <h2 id="dietary-heading">Recipe Preferences</h2>
-          <p>
+          <p className="section-subtitle">
             Checked options start pre-selected in your recipe filters on the
             home page.
           </p>
@@ -416,7 +416,7 @@ export default function Settings() {
           className="settings-card panel"
         >
           <h2 id="notifications-heading">Email Notifications</h2>
-          <p>
+          <p className="section-subtitle">
             Choose how Recipe Me keeps you informed about new matches and
             updates.
           </p>

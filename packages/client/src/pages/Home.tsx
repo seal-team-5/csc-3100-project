@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import RecipeFinder from './RecipeFinder';
 
 type CurrentUser = {
@@ -9,9 +8,11 @@ type CurrentUser = {
 };
 
 export default function Home() {
-  const navigate = useNavigate();
   const [user, setUser] = useState<CurrentUser | null>(null);
-  const [error, setError] = useState('');
+  // True until we know whether someone is signed in, so the heading does not
+  // flash the guest text before switching to "Hello, username!".
+  const [checkingUser, setCheckingUser] = useState(true);
+
   useEffect(() => {
     const controller = new AbortController();
     fetch('/api/auth/me', { signal: controller.signal })
@@ -20,31 +21,15 @@ export default function Home() {
       })
       .catch(() => {
         /* Guests can still view the home page. */
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setCheckingUser(false);
       });
 
     return () => controller.abort();
   }, []);
-  async function logout() {
-    try {
-      const response = await fetch('/api/auth/logout', { method: 'POST' });
-      if (!response.ok) throw new Error('Logout failed');
-      setUser(null);
-      navigate('/login', { replace: true });
-    } catch {
-      setError('Unable to sign out. Please try again.');
-    }
-  }
+
   return (
-    <>
-      {user && (
-        <>
-          <button className="text-button sign-out-button" onClick={logout}>
-            Sign out
-          </button>
-        </>
-      )}
-      {error && <p role="alert">{error}</p>}
-      <RecipeFinder username={user?.username} />
-    </>
+    <RecipeFinder username={user?.username} greetingPending={checkingUser} />
   );
 }
