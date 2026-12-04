@@ -381,6 +381,25 @@
   background: var(--recipe-panel);
   box-shadow: 0 4px 12px #00000026;
 }
+.recipe-login-note {
+  margin: 0;
+  color: var(--recipe-muted);
+  font-size: 14px;
+  text-align: center;
+}
+.recipe-login-note a {
+  color: var(--recipe-ink);
+  font-weight: 600;
+}
+.page-notice {
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  border: 1px solid var(--recipe-border);
+  border-radius: var(--recipe-radius-md);
+  background: var(--recipe-panel);
+  font-size: 14px;
+  line-height: 1.4;
+}
 .dialog-status:empty {
   display: none;
 }
