@@ -336,17 +336,9 @@ export default function Settings() {
               Manage your profile, preferences, and how Recipe Me works for you.
             </p>
           </div>
-          <div className="settings-save">
-            {dirty && !saving && (
-              <span className="unsaved-badge" role="status">
-                <span className="unsaved-dot" aria-hidden="true" />
-                Unsaved changes
-              </span>
-            )}
-            <button type="submit" className="primary-button" disabled={saving}>
-              {saving ? 'Saving…' : 'Save Changes'}
-            </button>
-          </div>
+          <button type="submit" className="primary-button" disabled={saving}>
+            {saving ? 'Saving…' : 'Save Changes'}
+          </button>
         </div>
 
         {message && <p role="status">{message}</p>}

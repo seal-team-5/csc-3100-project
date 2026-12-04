@@ -820,30 +820,6 @@
 }
 
 /* Unsaved changes on the Settings page */
-.settings-save {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-}
-.unsaved-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 12px;
-  border: 1px solid #ecd9a6;
-  border-radius: 999px;
-  background: #fdf8e8;
-  color: #6b4f0a;
-  font-size: 13px;
-  font-weight: 600;
-}
-.unsaved-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #d99a06;
-}
 .leave-modal {
   width: min(440px, calc(100% - 32px));
 }
