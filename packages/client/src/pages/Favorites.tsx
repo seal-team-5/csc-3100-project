@@ -1,5 +1,5 @@
 /*
-tsx file for Favorites page, which displays the user's favorite 
+tsx file for Favorites page, which displays the user's favorite
 recipes and allows them to view recipe details in a dialog.
 */
 
@@ -11,6 +11,7 @@ import type {
 } from '../lib/recipes';
 import RecipeCard from '../components/RecipeCard';
 import RecipeDialog from '../components/RecipeDialog';
+import Pagination from '../components/Pagination';
 import {
   EmptyState,
   EmptyStateLink,
@@ -23,6 +24,8 @@ type UserData = {
   favorites: string[];
 };
 
+const PAGE_SIZE = 12;
+
 export default function Favorites() {
   const [recipes, setRecipes] = useState<RecipeSummary[]>([]);
   const [favoriteIds, setFavoriteIds] = useState<string[]>([]);
@@ -34,6 +37,7 @@ export default function Favorites() {
   const [error, setError] = useState('');
   const [loggedOut, setLoggedOut] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const [page, setPage] = useState(1);
 
   // Load the user's favorite recipes on mount and whenever Retry is pressed
   useEffect(() => {
@@ -91,6 +95,21 @@ export default function Favorites() {
     favoriteIds.includes(recipe.id)
   );
 
+  // Split favorites into pages. Clamping keeps the page valid when a recipe
+  // is unfavorited from the dialog and the last page empties out.
+  const pageCount = Math.max(1, Math.ceil(favoriteRecipes.length / PAGE_SIZE));
+  const currentPage = Math.min(page, pageCount);
+  const pageRecipes = favoriteRecipes.slice(
+    (currentPage - 1) * PAGE_SIZE,
+    currentPage * PAGE_SIZE
+  );
+  const changePage = (next: number) => {
+    setPage(next);
+    document
+      .getElementById('favorites-heading')
+      ?.scrollIntoView({ block: 'start' });
+  };
+
   // Prepare the dialog result for the selected recipe, if any
   const dialogResult: RecipeResult | null = selectedRecipe
     ? {
@@ -126,16 +145,23 @@ export default function Favorites() {
         </EmptyState>
       )}
 
-      {!loading && !error && !loggedOut && (
-        <div className="recipe-grid">
-          {favoriteRecipes.map((recipe) => (
-            <RecipeCard
-              key={recipe.id}
-              recipe={recipe}
-              onOpen={setSelectedRecipe}
-            />
-          ))}
-        </div>
+      {!loading && !error && !loggedOut && favoriteRecipes.length > 0 && (
+        <>
+          <div className="recipe-grid">
+            {pageRecipes.map((recipe) => (
+              <RecipeCard
+                key={recipe.id}
+                recipe={recipe}
+                onOpen={setSelectedRecipe}
+              />
+            ))}
+          </div>
+          <Pagination
+            page={currentPage}
+            pageCount={pageCount}
+            onPageChange={changePage}
+          />
+        </>
       )}
 
       {dialogResult && (

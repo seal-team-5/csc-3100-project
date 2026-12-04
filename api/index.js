@@ -725,6 +725,7 @@ async function sendNotificationEmail({ to, subject, text }) {
 }
 
 // packages/server/app.js
+import { handleUpload } from "@vercel/blob/client";
 import bcrypt3 from "bcrypt";
 
 // packages/server/googleAuth.js
@@ -918,7 +919,7 @@ function configureServer({
     res.set({
       "X-Content-Type-Options": "nosniff",
       "Referrer-Policy": "no-referrer",
-      "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+      "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https: blob:; connect-src 'self' https://vercel.com https://*.vercel-storage.com; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
     });
     if (production) res.set("Strict-Transport-Security", "max-age=31536000");
     return next();
@@ -1021,6 +1022,36 @@ function createApp(options) {
         favorites: user.favorites || []
       }
     });
+  });
+  app.post("/api/upload-image", async (req, res) => {
+    try {
+      const jsonResponse = await handleUpload({
+        body: req.body,
+        request: req,
+        onBeforeGenerateToken: async () => {
+          const user = await getAuthenticatedUser(req);
+          if (!user) throw new Error("Unauthorized");
+          return {
+            allowedContentTypes: [
+              "image/jpeg",
+              "image/png",
+              "image/webp",
+              "image/gif"
+            ],
+            maximumSizeInBytes: 5 * 1024 * 1024,
+            addRandomSuffix: true,
+            tokenPayload: JSON.stringify({ userId: String(user._id) })
+          };
+        }
+      });
+      return res.json(jsonResponse);
+    } catch (error) {
+      console.error("Upload token failed:", error.message);
+      const unauthorized = error.message === "Unauthorized";
+      return res.status(unauthorized ? 401 : 400).json({
+        error: unauthorized ? "Please log in to add a recipe." : error.message
+      });
+    }
   });
   app.post("/api/favorites", async (req, res) => {
     const user = await getAuthenticatedUser(req);
