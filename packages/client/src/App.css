@@ -251,8 +251,17 @@
 }
 .recipe-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 220px));
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
   gap: 16px;
+}
+.recipe-search {
+  max-width: 420px;
+  margin-bottom: 16px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.recipe-search .form-control {
+  font-weight: 400;
 }
 .recipe-card {
   min-width: 0;

@@ -4,6 +4,7 @@ import RecipeCard from '../components/RecipeCard';
 import CreateRecipeDialog from '../components/CreateRecipeDialog';
 import RecipeDialog from '../components/RecipeDialog';
 import Pagination from '../components/Pagination';
+import { useGridPageSize } from '../lib/useGridPageSize';
 import {
   EmptyState,
   ErrorState,
@@ -32,7 +33,6 @@ type SummaryResponse = {
   recipes: RecipeSummary[];
   filterGroups: Record<string, string[]>;
 };
-const PAGE_SIZE = 12;
 const sameFilter = (a: RecipeFilter, b: RecipeFilter) =>
   a.type === b.type && a.name === b.name;
 
@@ -86,6 +86,10 @@ export default function RecipeFinder({
   const [progress, setProgress] = useState<RecipeProgress[]>([]);
   const [favoriteIds, setFavoriteIds] = useState<string[]>([]);
   const [page, setPage] = useState(1);
+  const [recipeSearch, setRecipeSearch] = useState('');
+  // The recipe grid element, so the page size can follow its columns.
+  const [gridElement, setGridElement] = useState<HTMLDivElement | null>(null);
+  const pageSize = useGridPageSize(gridElement);
   const [historyError, setHistoryError] = useState('');
   const isSaved = (filter: RecipeFilter) =>
     savedFilters.some((item) => sameFilter(item, filter));
@@ -201,18 +205,27 @@ export default function RecipeFinder({
   // A recipe matches if resultFor says so: cuisine filters are OR,
   // all other filter types are AND for now. Matches are sorted best rated
   // first and split into pages.
+  const searchQuery = recipeSearch.trim().toLowerCase();
   const matches = useMemo(
     () =>
       recipes
         .filter((recipe) => resultFor(recipe, selectedFilters).exactMatch)
+        .filter(
+          (recipe) =>
+            !searchQuery ||
+            recipe.name.toLowerCase().includes(searchQuery) ||
+            recipe.filters.some((filter) =>
+              filter.name.toLowerCase().includes(searchQuery)
+            )
+        )
         .sort(compareByRating),
-    [recipes, selectedFilters]
+    [recipes, selectedFilters, searchQuery]
   );
-  const pageCount = Math.max(1, Math.ceil(matches.length / PAGE_SIZE));
+  const pageCount = Math.max(1, Math.ceil(matches.length / pageSize));
   const currentPage = Math.min(page, pageCount);
   const pageMatches = matches.slice(
-    (currentPage - 1) * PAGE_SIZE,
-    currentPage * PAGE_SIZE
+    (currentPage - 1) * pageSize,
+    currentPage * pageSize
   );
   const changePage = (next: number) => {
     setPage(next);
@@ -489,6 +502,21 @@ export default function RecipeFinder({
                 top rated first
               </span>
             </div>
+            {recipes.length > 0 && (
+              <label className="filter-search recipe-search">
+                Search recipes
+                <input
+                  className="form-control"
+                  type="search"
+                  value={recipeSearch}
+                  onChange={(event) => {
+                    setRecipeSearch(event.target.value);
+                    setPage(1);
+                  }}
+                  placeholder="Try a recipe name or tag, like pasta or Italian"
+                />
+              </label>
+            )}
             {!recipes.length ? (
               <EmptyState
                 title="No recipes yet"
@@ -507,27 +535,34 @@ export default function RecipeFinder({
               </EmptyState>
             ) : !matches.length ? (
               <EmptyState
-                title="No matching recipes"
+                title={searchQuery ? 'No recipes found' : 'No matching recipes'}
                 message={
-                  pregnancySelected
-                    ? 'No recipes match these filters. Suggestions will keep Pregnancy selected and only use recipes carrying that tag.'
-                    : 'No recipes match every filter. Clear a filter to browse more, or choose “Show me a recipe” for the closest match.'
+                  searchQuery
+                    ? `Nothing matches “${recipeSearch.trim()}”${
+                        selectedFilters.length
+                          ? ' with your current filters'
+                          : ''
+                      }. Try a different word or clear your search.`
+                    : pregnancySelected
+                      ? 'No recipes match these filters. Suggestions will keep Pregnancy selected and only use recipes carrying that tag.'
+                      : 'No recipes match every filter. Clear a filter to browse more, or choose “Show me a recipe” for the closest match.'
                 }
               >
                 <button
                   className="secondary-button"
                   onClick={() => {
-                    setSelectedFilters([]);
+                    if (searchQuery) setRecipeSearch('');
+                    else setSelectedFilters([]);
                     setPage(1);
                   }}
                   type="button"
                 >
-                  Clear filters
+                  {searchQuery ? 'Clear search' : 'Clear filters'}
                 </button>
               </EmptyState>
             ) : (
               <>
-                <div className="recipe-grid">
+                <div className="recipe-grid" ref={setGridElement}>
                   {pageMatches.map((recipe) => (
                     <RecipeCard
                       key={recipe.id}
