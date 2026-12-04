@@ -41,13 +41,18 @@ function PinIcon() {
   return (
     <svg
       className="pin-icon"
-      width="12"
-      height="12"
+      width="14"
+      height="14"
       viewBox="0 0 24 24"
-      fill="currentColor"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
       aria-hidden="true"
     >
-      <path d="M16 3a1 1 0 0 1 .7 1.7L15.4 6l2.1 4.2a2 2 0 0 1-.4 2.3l-.6.6a1 1 0 0 1-1.4 0L13 11.2 7.7 16.5l-1.6 3.9a.7.7 0 0 1-1.2.2l-.3-.3a.7.7 0 0 1 .2-1.2l3.9-1.6L12.0 12.2 10.3 10.5a1 1 0 0 1 0-1.4l.6-.6a2 2 0 0 1 2.3-.4L17.4 6.2 16.7 4.7A1 1 0 0 1 16 3z" />
+      <path d="M12 17v5" />
+      <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" />
     </svg>
   );
 }
