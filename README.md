@@ -32,6 +32,13 @@ MONGODB_URL=mongodb+srv://<username>:<password>@<cluster>/<database>
 SESSION_SECRET=<random-secret-at-least-32-bytes-long>
 ```
 
+To enable recipe photo uploads locally, also add the Vercel Blob token to `.env`
+(see [Recipe photo uploads](#recipe-photo-uploads-vercel-blob)):
+
+```env
+BLOB_READ_WRITE_TOKEN=<vercel_blob_rw_...>
+```
+
 Generate a session secret with `node -p "require('crypto').randomBytes(32).toString('hex')"`
 and save the output as `SESSION_SECRET` in `.env`. Keep the existing database name
 if your recipes are already populated (a URL without a database name uses `test`).
@@ -136,17 +143,57 @@ Vercel reaches through the `/api/*` rewrite in `vercel.json`.
 Set these environment variables in Vercel (Settings, Environment Variables,
 Production), then redeploy:
 
-| Variable               | Value                                                           |
-| ---------------------- | --------------------------------------------------------------- |
-| `MONGO_URI`            | MongoDB Atlas connection string, including the database name    |
-| `SESSION_SECRET`       | Random secret, at least 32 bytes                                |
-| `APP_ORIGIN`           | Exact production URL, for example `https://your-app.vercel.app` |
-| `GOOGLE_CLIENT_ID`     | Optional. Google OAuth client ID (enables Google login)         |
-| `GOOGLE_CLIENT_SECRET` | Optional. Google OAuth client secret                            |
+| Variable                | Value                                                                  |
+| ----------------------- | ---------------------------------------------------------------------- |
+| `MONGO_URI`             | MongoDB Atlas connection string, including the database name           |
+| `SESSION_SECRET`        | Random secret, at least 32 bytes                                       |
+| `APP_ORIGIN`            | Exact production URL, for example `https://your-app.vercel.app`        |
+| `BLOB_READ_WRITE_TOKEN` | Vercel Blob read-write token (enables recipe photo uploads, see below) |
+| `GOOGLE_CLIENT_ID`      | Optional. Google OAuth client ID (enables Google login)                |
+| `GOOGLE_CLIENT_SECRET`  | Optional. Google OAuth client secret                                   |
 
 In MongoDB Atlas, open Network Access and allow `0.0.0.0/0`, because Vercel
 uses changing IP addresses. Leave Root Directory empty in the Vercel project
 settings so the repository root is used.
+
+### Recipe photo uploads (Vercel Blob)
+
+Photos for new recipes are uploaded from the browser straight to
+[Vercel Blob](https://vercel.com/docs/vercel-blob). The Express API never
+receives the image bytes, which avoids the 4.5 MB request limit on Vercel
+functions. The recipe stores only the resulting `https://` image URL in its
+`Image` field, so existing recipes and `POST /api/recipes` are unchanged.
+
+How it works:
+
+1. The user picks an image in the "Add a recipe" dialog (JPEG, PNG, WebP or GIF,
+   up to 5 MB). The file is not uploaded until they click Save.
+2. The client calls `upload()` from `@vercel/blob/client`, which first asks
+   `POST /api/upload-image` for a short-lived upload token.
+3. That route requires a signed-in user and issues a token limited to those image
+   types, the 5 MB size cap, and a random filename suffix.
+4. The browser uploads the file directly to Blob, then sends the returned URL to
+   `POST /api/recipes`.
+
+Setup:
+
+1. In the Vercel dashboard, open Storage, create a **Blob** store with **Public**
+   access, and connect it to this project. Tick **Add a read-write token env var
+   to this connection** and enable the Development environment too. If only
+   `VERCEL_OIDC_TOKEN` appears, the token checkbox was not selected. Use the
+   store's Projects tab, Update Project Connection, to add it.
+2. Copy `BLOB_READ_WRITE_TOKEN` into the root `.env` for local use
+   (`npx vercel env pull .env.local` shows it) and restart the server, because
+   `.env` is only read at startup. Production gets the variable from Vercel
+   automatically; redeploy after connecting the store.
+3. `@vercel/blob` must be installed in both the root `package.json` (server) and
+   `packages/client/package.json` (client). `npm install` and
+   `npm --prefix packages/client install` cover both.
+
+The Content-Security-Policy in `packages/server/serverSetup.js` allows
+`blob:` images (for the local preview) and connections to `vercel.com` and
+`*.vercel-storage.com` (for the upload itself). Do not use the Vercel OIDC token
+for this: `handleUpload` requires a read-write token.
 
 ### Rebuilding the API bundle
 
