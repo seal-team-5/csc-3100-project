@@ -8,8 +8,6 @@ import type { RecipeFilter } from '../lib/recipes';
 import { ErrorState, LoadingState, LoginPrompt } from '../components/PageState';
 import './Settings.css';
 
-type UnitSystem = 'us' | 'metric';
-
 const typeLabel = (type: string) =>
   FILTER_GROUPS.find((group) => group.type === type)?.label || type;
 
@@ -80,9 +78,6 @@ const NOTIFICATION_OPTIONS: {
 // unsaved edits. Preferred filters are sorted so their order doesn't matter.
 type FormValues = {
   username: string;
-  servingSize: number;
-  location: string;
-  unitSystem: UnitSystem;
   preferred: RecipeFilter[];
   textPrefs: Record<string, string>;
   notifications: Notifications;
@@ -111,9 +106,6 @@ export default function Settings() {
 
   const [email, setEmail] = useState('');
   const [username, setUsername] = useState('');
-  const [servingSize, setServingSize] = useState(2);
-  const [location, setLocation] = useState('');
-  const [unitSystem, setUnitSystem] = useState<UnitSystem>('us');
   const [preferred, setPreferred] = useState<RecipeFilter[]>([]);
   const [filterGroups, setFilterGroups] = useState<Record<string, string[]>>(
     {}
@@ -153,9 +145,6 @@ export default function Settings() {
         if (controller.signal.aborted) return;
         const loaded: FormValues = {
           username: data.username ?? '',
-          servingSize: data.settings.servingSize,
-          location: data.settings.location,
-          unitSystem: data.settings.unitSystem,
           preferred: normalizeAvoidFilters(data.settings.preferredFilters),
           textPrefs: Object.fromEntries(
             TEXT_PREFERENCES.map(({ key }) => [
@@ -167,9 +156,6 @@ export default function Settings() {
         };
         setEmail(data.email ?? '');
         setUsername(loaded.username);
-        setServingSize(loaded.servingSize);
-        setLocation(loaded.location);
-        setUnitSystem(loaded.unitSystem);
         setPreferred(loaded.preferred);
         setTextPrefs(loaded.textPrefs);
         setNotifications(loaded.notifications);
@@ -190,9 +176,6 @@ export default function Settings() {
     savedSnapshot !== null &&
     snapshotOf({
       username,
-      servingSize,
-      location,
-      unitSystem,
       preferred,
       textPrefs,
       notifications,
@@ -245,9 +228,6 @@ export default function Settings() {
     // is in flight still count as unsaved.
     const submitted = snapshotOf({
       username,
-      servingSize,
-      location,
-      unitSystem,
       preferred,
       textPrefs,
       notifications,
@@ -259,9 +239,6 @@ export default function Settings() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           username,
-          servingSize,
-          location,
-          unitSystem,
           preferredFilters: preferred,
           ...Object.fromEntries(
             TEXT_PREFERENCES.map(({ key }) => [
