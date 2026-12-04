@@ -152,6 +152,31 @@
 .selected-filter span {
   font-size: 18px;
 }
+.selected-filter.saved {
+  border-color: var(--recipe-focus);
+}
+.pin-icon {
+  flex-shrink: 0;
+  color: var(--recipe-focus);
+}
+.saved-mark {
+  display: inline-flex;
+  align-items: center;
+}
+.saved-filters-note {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 12px 0 0;
+  color: var(--recipe-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.saved-filters-note a {
+  color: var(--recipe-ink);
+  font-weight: 600;
+}
 .filter-count {
   border-radius: 50%;
   background: var(--recipe-ink);
@@ -792,4 +817,29 @@
   margin: 12px 0 0;
   font-size: 13px;
   color: var(--recipe-muted);
+}
+
+/* Unsaved changes on the Settings page */
+.leave-modal {
+  width: min(440px, calc(100% - 32px));
+}
+.leave-modal-body {
+  padding: 24px;
+  border-radius: 24px;
+  background: var(--recipe-panel);
+  box-shadow: 0 12px 32px #00000026;
+}
+.leave-modal-body h2 {
+  margin: 0 0 8px;
+}
+.leave-modal-body p {
+  margin: 0 0 20px;
+  color: var(--recipe-muted);
+  line-height: 1.5;
+}
+.leave-modal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 12px;
 }

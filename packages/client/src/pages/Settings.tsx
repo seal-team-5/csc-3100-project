@@ -1,7 +1,7 @@
 import ChangePassword from '../components/ChangePassword';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useBlocker, useNavigate } from 'react-router-dom';
 import { FILTER_GROUPS, ALLERGENS } from '../../../shared/recipeFilters';
 import { normalizeAvoidFilters } from '../lib/recipes';
 import type { RecipeFilter } from '../lib/recipes';
@@ -76,6 +76,26 @@ const NOTIFICATION_OPTIONS: {
   },
 ];
 
+// A comparable string of everything the form can change, used to detect
+// unsaved edits. Preferred filters are sorted so their order doesn't matter.
+type FormValues = {
+  username: string;
+  servingSize: number;
+  location: string;
+  unitSystem: UnitSystem;
+  preferred: RecipeFilter[];
+  textPrefs: Record<string, string>;
+  notifications: Notifications;
+};
+const snapshotOf = (values: FormValues) =>
+  JSON.stringify({
+    ...values,
+    preferred: [...values.preferred].sort((a, b) =>
+      `${a.type}:${a.name}`.localeCompare(`${b.type}:${b.name}`)
+    ),
+    textPrefs: TEXT_PREFERENCES.map(({ key }) => values.textPrefs[key] ?? ''),
+  });
+
 const toList = (text: string) =>
   text
     .split(',')
@@ -104,6 +124,11 @@ export default function Settings() {
     DEFAULT_NOTIFICATIONS
   );
 
+  // What the server currently has; null until the settings have loaded.
+  const [savedSnapshot, setSavedSnapshot] = useState<string | null>(null);
+  const leaving = useRef(false); // true while signing out, so it isn't blocked
+  const leaveDialog = useRef<HTMLDialogElement>(null);
+
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -126,22 +151,30 @@ export default function Settings() {
         const data = await settingsRes.json();
         const recipeData = await recipesRes.json();
         if (controller.signal.aborted) return;
-        setEmail(data.email ?? '');
-        setUsername(data.username ?? '');
-        setServingSize(data.settings.servingSize);
-        setLocation(data.settings.location);
-        setUnitSystem(data.settings.unitSystem);
-        setPreferred(normalizeAvoidFilters(data.settings.preferredFilters));
-        setTextPrefs(
-          Object.fromEntries(
+        const loaded: FormValues = {
+          username: data.username ?? '',
+          servingSize: data.settings.servingSize,
+          location: data.settings.location,
+          unitSystem: data.settings.unitSystem,
+          preferred: normalizeAvoidFilters(data.settings.preferredFilters),
+          textPrefs: Object.fromEntries(
             TEXT_PREFERENCES.map(({ key }) => [
               key,
               (data.settings[key] ?? []).join(', '),
             ])
-          )
-        );
-        setNotifications(data.settings.notifications ?? DEFAULT_NOTIFICATIONS);
+          ),
+          notifications: data.settings.notifications ?? DEFAULT_NOTIFICATIONS,
+        };
+        setEmail(data.email ?? '');
+        setUsername(loaded.username);
+        setServingSize(loaded.servingSize);
+        setLocation(loaded.location);
+        setUnitSystem(loaded.unitSystem);
+        setPreferred(loaded.preferred);
+        setTextPrefs(loaded.textPrefs);
+        setNotifications(loaded.notifications);
         setFilterGroups(recipeData.filterGroups ?? {});
+        setSavedSnapshot(snapshotOf(loaded));
       } catch {
         if (!controller.signal.aborted)
           setLoadError('Unable to load your settings. Please try again.');
@@ -152,6 +185,43 @@ export default function Settings() {
     void load();
     return () => controller.abort();
   }, [attempt]);
+
+  const dirty =
+    savedSnapshot !== null &&
+    snapshotOf({
+      username,
+      servingSize,
+      location,
+      unitSystem,
+      preferred,
+      textPrefs,
+      notifications,
+    }) !== savedSnapshot;
+
+  // Warn before leaving the app (refresh, close tab) with unsaved changes.
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      if (leaving.current) return;
+      event.preventDefault();
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
+
+  // Warn before navigating to another page inside the app.
+  const blocker = useBlocker(
+    ({ currentLocation, nextLocation }) =>
+      dirty &&
+      !leaving.current &&
+      currentLocation.pathname !== nextLocation.pathname
+  );
+  useEffect(() => {
+    const element = leaveDialog.current;
+    if (!element) return;
+    if (blocker.state === 'blocked' && !element.open) element.showModal();
+    if (blocker.state !== 'blocked' && element.open) element.close();
+  }, [blocker.state]);
 
   const isPreferred = (type: string, name: string) =>
     preferred.some((f) => f.type === type && f.name === name);
@@ -171,6 +241,17 @@ export default function Settings() {
     setMessage('');
     setError('');
     setSaving(true);
+    // Remember exactly what is being saved, so edits made while the request
+    // is in flight still count as unsaved.
+    const submitted = snapshotOf({
+      username,
+      servingSize,
+      location,
+      unitSystem,
+      preferred,
+      textPrefs,
+      notifications,
+    });
     try {
       const response = await fetch('/api/settings', {
         method: 'PUT',
@@ -196,6 +277,7 @@ export default function Settings() {
         setError(result.error || 'Unable to save settings.');
         return;
       }
+      setSavedSnapshot(submitted);
       setMessage('Settings saved.');
     } catch {
       setError('Cannot reach the server. Please try again.');
@@ -212,6 +294,7 @@ export default function Settings() {
         credentials: 'same-origin',
       });
       if (!response.ok) throw new Error('Logout failed');
+      leaving.current = true; // signing out should not trigger the warning
       navigate('/login', { replace: true });
     } catch {
       setError('Unable to sign out. Please try again.');
@@ -449,6 +532,40 @@ export default function Settings() {
           Sign Out
         </button>
       </form>
+
+      <dialog
+        ref={leaveDialog}
+        className="recipe-modal leave-modal"
+        aria-labelledby="leave-heading"
+        onCancel={(event) => {
+          event.preventDefault();
+          blocker.reset?.();
+        }}
+      >
+        <div className="leave-modal-body">
+          <h2 id="leave-heading">Leave without saving?</h2>
+          <p>
+            You have unsaved changes on this page. If you leave now, they will
+            be lost.
+          </p>
+          <div className="leave-modal-actions">
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={() => blocker.reset?.()}
+            >
+              Keep editing
+            </button>
+            <button
+              type="button"
+              className="primary-button"
+              onClick={() => blocker.proceed?.()}
+            >
+              Leave page
+            </button>
+          </div>
+        </div>
+      </dialog>
     </section>
   );
 }
