@@ -217,3 +217,23 @@ does it automatically when server files are part of a commit. It is enabled by
 
 This project follows the Google JavaScript Style Guide (https://google.github.io/styleguide/jsguide.html).
 Code style will be enforced automatically via ESLint and Prettier.
+
+### Dependency security (npm overrides)
+
+`npm audit fix` leaves a few advisories that cannot be fixed by upgrading
+directly, because the packages in between have not released patched versions
+yet. The root `package.json` pins patched versions of the affected packages
+using `overrides`:
+
+- `zod`: `@vercel/blob` pulls in an old copy through `@vercel/oidc` and
+  `@vercel/cli-config`. The override forces `zod@^4.6.6`.
+- `glob` and `minimatch`: pulled in by Jest and its coverage tooling
+  (dev dependencies only). They are overridden only inside the Jest packages,
+  because ESLint and its plugins need an older `minimatch`.
+
+Do not run `npm audit fix --force`. It would downgrade `jest` and
+`@vercel/blob` instead of fixing anything.
+
+When updating dependencies, run `npm install && npm audit`. Once
+`@vercel/blob` and `jest` release versions that depend on the patched packages
+themselves, the matching entries in `overrides` can be deleted.

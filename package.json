@@ -63,6 +63,22 @@
   "engines": {
     "node": ">=22.18.0"
   },
+  "overrides": {
+    "zod": "^4.6.6",
+    "@jest/reporters": {
+      "glob": "^14.0.7"
+    },
+    "jest-config": {
+      "glob": "^14.0.7"
+    },
+    "jest-runtime": {
+      "glob": "^14.0.7"
+    },
+    "test-exclude": {
+      "glob": "^14.0.7",
+      "minimatch": "^11.0.10"
+    }
+  },
   "allowScripts": {
     "mongodb-memory-server@11.3.0": true,
     "@swc/core@1.16.22": true
