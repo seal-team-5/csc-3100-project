@@ -1,46 +1,129 @@
-.login-page {
-  max-width: 420px;
+.login-page.panel {
+  width: 100%;
+  max-width: 440px;
+  margin: 16px auto 0;
+  padding: 32px;
+  box-shadow: 0 12px 32px #0000000a;
+}
+
+.login-heading {
+  margin-bottom: 24px;
+  text-align: center;
+}
+
+.login-heading h1 {
+  margin: 0 0 8px;
+}
+
+.login-heading p {
+  margin: 0 auto;
+  max-width: 34ch;
+  color: #4b5563;
+  font-size: 15px;
+  line-height: 1.5;
 }
 
 .login-page form {
   display: grid;
-  gap: 8px;
+  gap: 16px;
 }
 
-.login-page .form-control {
-  margin-bottom: 8px;
+.login-field {
+  display: grid;
+  gap: 6px;
 }
 
-.login-page [role='status'],
-.login-page [role='alert'] {
-  margin: 0 0 8px;
+.login-field label {
+  font-size: 14px;
+  font-weight: 600;
 }
 
-.login-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+.login-field small {
+  color: var(--recipe-muted);
+  font-size: 13px;
+}
+
+.login-error,
+.login-message {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--recipe-border);
+  border-radius: var(--recipe-radius-sm);
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.login-error {
+  border-color: #f0c4c4;
+  background: #fdf3f3;
+  color: var(--recipe-error);
+}
+
+.login-message {
+  background: var(--recipe-surface);
+  color: var(--recipe-ink);
+}
+
+.login-submit {
+  width: 100%;
+  margin-top: 4px;
 }
 
 .login-divider {
-  margin: 16px 0;
-  text-align: center;
-  color: #666;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 20px 0;
+  color: var(--recipe-muted);
+  font-size: 13px;
+}
+
+.login-divider::before,
+.login-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--recipe-border);
 }
 
 .google-button {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 12px;
-  border: 1px solid #747775;
-  border-radius: 4px;
-  background: #fff;
-  color: #1f1f1f;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 12px 18px;
+  border: 1px solid var(--recipe-control-border);
+  border-radius: var(--recipe-radius-md);
+  background: var(--recipe-panel);
+  color: var(--recipe-ink);
   font: inherit;
+  font-size: 14px;
+  font-weight: 600;
   text-decoration: none;
 }
 
 .google-button:hover {
-  background: #f1f3f4;
+  background: var(--recipe-hover);
+}
+
+.login-switch {
+  margin: 20px 0 0;
+  text-align: center;
+  color: var(--recipe-muted);
+  font-size: 14px;
+}
+
+.login-switch .text-button {
+  padding: 4px;
+  color: var(--recipe-ink);
+  font: inherit;
+  font-weight: 600;
+}
+
+@media (max-width: 600px) {
+  .login-page.panel {
+    padding: 24px 20px;
+  }
 }

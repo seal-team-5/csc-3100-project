@@ -64,105 +64,116 @@ export default function Login() {
     }
   }
 
+  function switchMode() {
+    setCreatingAccount(!creatingAccount);
+    setError('');
+    setMessage('');
+    setPassword('');
+  }
+
   return (
     <section className="login-page panel">
-      <h1>{creatingAccount ? 'Create an account' : 'Welcome to RecipeMe'}</h1>
+      <div className="login-heading">
+        <h1>{creatingAccount ? 'Create an account' : 'Welcome to RecipeMe'}</h1>
+        <p>
+          {creatingAccount
+            ? 'Join to save favorites and keep track of what you cook.'
+            : 'Log in to find recipes, build grocery lists, and save your favorites.'}
+        </p>
+      </div>
       <form onSubmit={handleSubmit} aria-busy={submitting}>
         {creatingAccount && (
           <>
-            <label htmlFor="username">Username</label>
-            <input
-              className="form-control"
-              id="username"
-              name="username"
-              autoComplete="nickname"
-              required
-              maxLength={80}
-              value={username}
-              onChange={(event) => setUsername(event.target.value)}
-              disabled={submitting}
-            />
-            <label htmlFor="phone">Phone</label>
-            <input
-              className="form-control"
-              id="phone"
-              name="phone"
-              type="tel"
-              autoComplete="tel"
-              required
-              maxLength={40}
-              value={phone}
-              onChange={(event) => setPhone(event.target.value)}
-              disabled={submitting}
-            />
+            <div className="login-field">
+              <label htmlFor="username">Username</label>
+              <input
+                className="form-control"
+                id="username"
+                name="username"
+                autoComplete="nickname"
+                required
+                maxLength={80}
+                value={username}
+                onChange={(event) => setUsername(event.target.value)}
+                disabled={submitting}
+              />
+            </div>
+            <div className="login-field">
+              <label htmlFor="phone">Phone</label>
+              <input
+                className="form-control"
+                id="phone"
+                name="phone"
+                type="tel"
+                autoComplete="tel"
+                required
+                maxLength={40}
+                value={phone}
+                onChange={(event) => setPhone(event.target.value)}
+                disabled={submitting}
+              />
+            </div>
           </>
         )}
-        <label htmlFor="email">Email</label>
-        <input
-          className="form-control"
-          id="email"
-          name="email"
-          type="email"
-          autoComplete="username"
-          required
-          maxLength={254}
-          value={email}
-          onChange={(event) => setEmail(event.target.value)}
-          disabled={submitting}
-        />
-        <label htmlFor="password">Password</label>
-        <input
-          className="form-control"
-          id="password"
-          name="password"
-          title="Password"
-          type="password"
-          autoComplete={creatingAccount ? 'new-password' : 'current-password'}
-          required
-          minLength={creatingAccount ? 8 : undefined}
-          value={password}
-          onChange={(event) => setPassword(event.target.value)}
-          disabled={submitting}
-          aria-describedby={error ? 'login-error' : undefined}
-        />
-        {creatingAccount && (
-          <small>Use at least 8 characters for your password.</small>
+        <div className="login-field">
+          <label htmlFor="email">Email</label>
+          <input
+            className="form-control"
+            id="email"
+            name="email"
+            type="email"
+            autoComplete="username"
+            required
+            maxLength={254}
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            disabled={submitting}
+          />
+        </div>
+        <div className="login-field">
+          <label htmlFor="password">Password</label>
+          <input
+            className="form-control"
+            id="password"
+            name="password"
+            title="Password"
+            type="password"
+            autoComplete={creatingAccount ? 'new-password' : 'current-password'}
+            required
+            minLength={creatingAccount ? 8 : undefined}
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            disabled={submitting}
+            aria-describedby={error ? 'login-error' : undefined}
+          />
+          {creatingAccount && (
+            <small>Use at least 8 characters for your password.</small>
+          )}
+        </div>
+        {message && (
+          <p className="login-message" role="status">
+            {message}
+          </p>
         )}
-        {message && <p role="status">{message}</p>}
         {error && (
-          <p id="login-error" role="alert">
+          <p className="login-error" id="login-error" role="alert">
             {error}
           </p>
         )}
-        <div className="login-actions">
-          <button
-            type="submit"
-            className="primary-button"
-            disabled={submitting}
-          >
-            {submitting
-              ? 'Please wait…'
-              : creatingAccount
-                ? 'Create account'
-                : 'Sign in'}
-          </button>
-          <button
-            type="button"
-            className="secondary-button"
-            disabled={submitting}
-            onClick={() => {
-              setCreatingAccount(!creatingAccount);
-              setError('');
-              setMessage('');
-              setPassword('');
-            }}
-          >
-            {creatingAccount ? 'Back to sign in' : 'Create account'}
-          </button>
-        </div>
+        <button
+          type="submit"
+          className="primary-button login-submit"
+          disabled={submitting}
+        >
+          {submitting
+            ? 'Please wait…'
+            : creatingAccount
+              ? 'Create account'
+              : 'Sign in'}
+        </button>
       </form>
       <div className="login-divider" role="separator">
-        or
+        <span>or</span>
       </div>
       {/* A normal link: the server redirects to Google and back. */}
       <a className="google-button" href="/api/auth/google">
@@ -186,6 +197,17 @@ export default function Login() {
         </svg>
         Continue with Google
       </a>
+      <p className="login-switch">
+        {creatingAccount ? 'Already have an account?' : 'New to RecipeMe?'}{' '}
+        <button
+          type="button"
+          className="text-button"
+          disabled={submitting}
+          onClick={switchMode}
+        >
+          {creatingAccount ? 'Sign in' : 'Create an account'}
+        </button>
+      </p>
     </section>
   );
 }
