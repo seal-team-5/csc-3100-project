@@ -43,7 +43,10 @@ function Layout() {
   return (
     <>
       <nav className="navbar">
-        <h2>RecipeMe</h2>
+        <div className="navbar-brand">
+          <img src="/favicon.svg" alt="" className="navbar-icon" />
+          <h2>RecipeMe</h2>
+        </div>
         <div className="nav-links">
           {pages.map((page) => (
             <NavLink

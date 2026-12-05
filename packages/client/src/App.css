@@ -36,6 +36,17 @@
   box-shadow: 0 6px 18px #00000005;
 }
 
+.navbar-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.navbar-icon {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+}
+
 .nav-links {
   display: flex;
   flex-wrap: wrap;
