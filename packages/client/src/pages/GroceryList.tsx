@@ -198,6 +198,11 @@ export default function GroceryList() {
                 </button>
               </div>
 
+              <p className="section-subtitle">
+                Shop for each recipe separately or combine all your active
+                recipes into one grocery list.
+              </p>
+
               <div className="grocery-progress">
                 <div className="grocery-progress-label">
                   <span>{checkedCount} completed</span>
