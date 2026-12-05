@@ -1458,28 +1458,18 @@ function createApp(options) {
   app.put("/api/settings", async (req, res) => {
     const user = await getAuthenticatedUser(req);
     if (!user) return res.status(401).json({ error: "Please log in." });
-    const { username, servingSize, location, unitSystem, preferredFilters } = req.body || {};
-    if (!validText(username, 80) || !Number.isInteger(servingSize) || servingSize < 1 || servingSize > 20 || typeof location !== "string" || location.length > 100 || !["us", "metric"].includes(unitSystem) || !Array.isArray(preferredFilters) || preferredFilters.length > 50 || !preferredFilters.every(
+    const { username, preferredFilters } = req.body || {};
+    if (!validText(username, 80) || !Array.isArray(preferredFilters) || preferredFilters.length > 50 || !preferredFilters.every(
       (f) => f && typeof f.name === "string" && f.name.length <= 60 && typeof f.type === "string" && f.type.length <= 60
     )) {
       return res.status(400).json({ error: "Invalid settings." });
     }
     const { notifications } = req.body || {};
-    if (LIST_FIELDS.some(
-      (key2) => req.body[key2] !== void 0 && !validList(req.body[key2])
-    ) || notifications !== void 0 && !validNotifications(notifications)) {
+    if (notifications !== void 0 && !validNotifications(notifications)) {
       return res.status(400).json({ error: "Invalid settings." });
     }
     user.username = username.trim();
-    user.settings.servingSize = servingSize;
-    user.settings.location = location.trim();
-    user.settings.unitSystem = unitSystem;
     user.settings.preferredFilters = normalizeRecipeFilters(preferredFilters);
-    for (const key2 of LIST_FIELDS) {
-      if (req.body[key2] !== void 0) {
-        user.settings[key2] = req.body[key2].map((item) => item.trim());
-      }
-    }
     if (notifications !== void 0) {
       user.settings.notifications = Object.fromEntries(
         NOTIFICATION_KEYS.map((key2) => [key2, notifications[key2]])
@@ -1519,7 +1509,6 @@ function validEmail(value) {
 function validText(value, maxLength) {
   return typeof value === "string" && value.trim().length > 0 && value.trim().length <= maxLength;
 }
-var LIST_FIELDS = ["dietaryRestrictions", "dislikes", "allergies"];
 var NOTIFICATION_DEFAULTS = {
   dailySuggestions: true,
   groceryItems: true,
@@ -1527,11 +1516,6 @@ var NOTIFICATION_DEFAULTS = {
   marketing: false
 };
 var NOTIFICATION_KEYS = Object.keys(NOTIFICATION_DEFAULTS);
-function validList(value) {
-  return Array.isArray(value) && value.length <= 30 && value.every(
-    (item) => typeof item === "string" && item.trim().length > 0 && item.length <= 60
-  );
-}
 function validNotifications(value) {
   return value !== null && typeof value === "object" && NOTIFICATION_KEYS.every((key2) => typeof value[key2] === "boolean");
 }
@@ -1546,11 +1530,7 @@ function publicSettings(user) {
   const s = user.settings || {};
   const n = s.notifications || {};
   return {
-    servingSize: s.servingSize ?? 2,
-    location: s.location ?? "",
-    unitSystem: s.unitSystem ?? "us",
     preferredFilters: normalizeRecipeFilters(s.preferredFilters),
-    ...Object.fromEntries(LIST_FIELDS.map((key2) => [key2, [...s[key2] || []]])),
     notifications: Object.fromEntries(
       NOTIFICATION_KEYS.map((key2) => [
         key2,

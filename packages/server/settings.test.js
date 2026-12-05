@@ -1,4 +1,4 @@
-//seetings.test.js
+//settings.test.js
 //Testing for Settings & Preferences page
 
 import { test } from 'node:test';
@@ -94,13 +94,7 @@ test('a user with no saved settings gets the defaults', async (t) => {
   assert.equal(response.status, 200);
   const payload = await response.json();
   assert.deepEqual(payload.settings, {
-    servingSize: 2,
-    location: '',
-    unitSystem: 'us',
     preferredFilters: [],
-    dietaryRestrictions: [],
-    dislikes: [],
-    allergies: [],
     notifications: {
       dailySuggestions: true,
       groceryItems: true,
@@ -114,21 +108,16 @@ test('a user with no saved settings gets the defaults', async (t) => {
 
 const validBody = {
   username: 'Test Cook',
-  servingSize: 4,
-  location: 'Testville, CA',
-  unitSystem: 'metric',
   preferredFilters: [{ name: 'Italian', type: 'cuisine' }],
 };
 
-test('PUT saves every field and GET returns them', async (t) => {
+test('PUT saves every field the page sends and GET returns them', async (t) => {
   const api = await fixture(t);
   api.addUser();
   const cookie = await api.login();
   const body = {
-    ...validBody,
-    dietaryRestrictions: ['  Vegetarian  ', 'No shellfish'],
-    dislikes: ['Olives'],
-    allergies: ['Peanuts'],
+    username: 'New Name',
+    preferredFilters: [{ name: 'Italian', type: 'cuisine' }],
     notifications: {
       dailySuggestions: false,
       groceryItems: true,
@@ -143,26 +132,13 @@ test('PUT saves every field and GET returns them', async (t) => {
   });
   assert.equal(response.status, 200);
 
-  const { settings } = await (
-    await api.request('/api/settings', { cookie })
-  ).json();
-  assert.equal(settings.servingSize, 4);
-  assert.equal(settings.location, 'Testville, CA');
-  assert.equal(settings.unitSystem, 'metric');
-  assert.deepEqual(settings.preferredFilters, [
-    { name: 'Italian', type: 'cuisine' },
-  ]);
-  // Entries are trimmed before they are saved.
-  assert.deepEqual(settings.dietaryRestrictions, [
-    'Vegetarian',
-    'No shellfish',
-  ]);
-  assert.deepEqual(settings.dislikes, ['Olives']);
-  assert.deepEqual(settings.allergies, ['Peanuts']);
-  assert.deepEqual(settings.notifications, body.notifications);
+  const payload = await (await api.request('/api/settings', { cookie })).json();
+  assert.equal(payload.username, 'New Name');
+  assert.deepEqual(payload.settings.preferredFilters, body.preferredFilters);
+  assert.deepEqual(payload.settings.notifications, body.notifications);
 });
 
-test('PUT without the new fields keeps the saved values', async (t) => {
+test('PUT without notifications keeps the saved notifications', async (t) => {
   const api = await fixture(t);
   api.addUser();
   const cookie = await api.login();
@@ -171,7 +147,6 @@ test('PUT without the new fields keeps the saved values', async (t) => {
     cookie,
     body: {
       ...validBody,
-      allergies: ['Peanuts'],
       notifications: {
         dailySuggestions: false,
         groceryItems: false,
@@ -181,39 +156,41 @@ test('PUT without the new fields keeps the saved values', async (t) => {
     },
   });
 
-  // An older client that only knows the original fields saves again.
   const response = await api.request('/api/settings', {
     method: 'PUT',
     cookie,
-    body: { ...validBody, servingSize: 6 },
+    body: validBody,
   });
   assert.equal(response.status, 200);
 
   const { settings } = await (
     await api.request('/api/settings', { cookie })
   ).json();
-  assert.equal(settings.servingSize, 6);
-  assert.deepEqual(settings.allergies, ['Peanuts']);
   assert.equal(settings.notifications.weeklySummary, true);
   assert.equal(settings.notifications.marketing, true);
 });
 
-test('an empty list clears a saved list', async (t) => {
+test('fields removed from the settings page are ignored', async (t) => {
   const api = await fixture(t);
   api.addUser();
   const cookie = await api.login();
-  await api.request('/api/settings', {
+  const response = await api.request('/api/settings', {
     method: 'PUT',
     cookie,
-    body: { ...validBody, dislikes: ['Olives', 'Blue cheese'] },
+    body: {
+      ...validBody,
+      servingSize: 10,
+      location: 'Somewhere',
+      unitSystem: 'metric',
+      allergies: ['Peanuts'],
+    },
   });
-  await api.request('/api/settings', {
-    method: 'PUT',
-    cookie,
-    body: { ...validBody, dislikes: [] },
-  });
-  const { settings } = await (
-    await api.request('/api/settings', { cookie })
-  ).json();
-  assert.deepEqual(settings.dislikes, []);
+  assert.equal(response.status, 200);
+
+  // GET no longer returns these fields, so check the stored user directly.
+  const stored = api.users.get(userId).settings;
+  assert.equal(stored.servingSize, 2);
+  assert.equal(stored.location, '');
+  assert.equal(stored.unitSystem, 'us');
+  assert.deepEqual([...stored.allergies], []);
 });
