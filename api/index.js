@@ -54,9 +54,6 @@ var userSchema = new Schema(
     },
     favorites: { type: [String], default: [] },
     settings: {
-      servingSize: { type: Number, default: 2, min: 1, max: 20 },
-      location: { type: String, default: "", trim: true, maxlength: 100 },
-      unitSystem: { type: String, enum: ["us", "metric"], default: "us" },
       preferredFilters: {
         type: [
           {
@@ -66,9 +63,6 @@ var userSchema = new Schema(
         ],
         default: []
       },
-      dietaryRestrictions: { type: [String], default: [] },
-      dislikes: { type: [String], default: [] },
-      allergies: { type: [String], default: [] },
       notifications: {
         dailySuggestions: { type: Boolean, default: true },
         groceryItems: { type: Boolean, default: true },

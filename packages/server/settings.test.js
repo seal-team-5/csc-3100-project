@@ -187,10 +187,10 @@ test('fields removed from the settings page are ignored', async (t) => {
   });
   assert.equal(response.status, 200);
 
-  // GET no longer returns these fields, so check the stored user directly.
+  // The schema no longer has these fields, so nothing is stored.
   const stored = api.users.get(userId).settings;
-  assert.equal(stored.servingSize, 2);
-  assert.equal(stored.location, '');
-  assert.equal(stored.unitSystem, 'us');
-  assert.deepEqual([...stored.allergies], []);
+  assert.equal(stored.servingSize, undefined);
+  assert.equal(stored.location, undefined);
+  assert.equal(stored.unitSystem, undefined);
+  assert.equal(stored.allergies, undefined);
 });
