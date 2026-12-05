@@ -16,6 +16,7 @@ import NotFound from './pages/NotFound';
 import ErrorBoundary from './components/ErrorBoundary';
 import './App.css';
 import './pages/History.css';
+import Coffee from './pages/Coffee';
 
 function Layout() {
   const location = useLocation();
@@ -83,6 +84,7 @@ const router = createBrowserRouter([
       { path: '/history', element: <History /> },
       { path: '/favorites', element: <Favorites /> },
       { path: '/settings', element: <Settings /> },
+      { path: '/coffee', element: <Coffee /> },
       { path: '/login', element: <Login /> },
       { path: '*', element: <NotFound /> },
     ],

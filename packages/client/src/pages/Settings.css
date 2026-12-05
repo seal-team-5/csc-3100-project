@@ -98,3 +98,11 @@
   font-weight: 400;
   color: #6b7280;
 }
+
+.coffee-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: 12px;
+  text-decoration: none;
+}

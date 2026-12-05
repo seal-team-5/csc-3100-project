@@ -1,7 +1,7 @@
 import ChangePassword from '../components/ChangePassword';
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { useBlocker, useNavigate } from 'react-router-dom';
+import { Link, useBlocker, useNavigate } from 'react-router-dom';
 import { FILTER_GROUPS, ALLERGENS } from '../../../shared/recipeFilters';
 import { normalizeAvoidFilters } from '../lib/recipes';
 import type { RecipeFilter } from '../lib/recipes';
@@ -407,6 +407,9 @@ export default function Settings() {
         >
           Sign Out
         </button>
+        <Link to="/coffee" className="secondary-button coffee-button">
+          <span aria-hidden="true">☕</span> Buy us a coffee!
+        </Link>
       </form>
 
       <dialog
