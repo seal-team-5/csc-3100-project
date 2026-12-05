@@ -633,6 +633,10 @@
   }
 }
 
+.grocery-view-toggle + .section-subtitle {
+  margin-top: 12px;
+}
+
 .grocery-progress {
   margin: 1.5rem 0;
 }
