@@ -692,17 +692,10 @@ export function createApp(options) {
 
     if (!user) return res.status(401).json({ error: 'Please log in.' });
 
-    const { username, servingSize, location, unitSystem, preferredFilters } =
-      req.body || {};
+    const { username, preferredFilters } = req.body || {};
 
     if (
       !validText(username, 80) ||
-      !Number.isInteger(servingSize) ||
-      servingSize < 1 ||
-      servingSize > 20 ||
-      typeof location !== 'string' ||
-      location.length > 100 ||
-      !['us', 'metric'].includes(unitSystem) ||
       !Array.isArray(preferredFilters) ||
       preferredFilters.length > 50 ||
       !preferredFilters.every(
@@ -719,29 +712,14 @@ export function createApp(options) {
 
     const { notifications } = req.body || {};
 
-    if (
-      LIST_FIELDS.some(
-        (key) => req.body[key] !== undefined && !validList(req.body[key])
-      ) ||
-      (notifications !== undefined && !validNotifications(notifications))
-    ) {
+    if (notifications !== undefined && !validNotifications(notifications)) {
       return res.status(400).json({ error: 'Invalid settings.' });
     }
 
     user.username = username.trim();
-    user.settings.servingSize = servingSize;
-    user.settings.location = location.trim();
-    user.settings.unitSystem = unitSystem;
 
     // Normalize filters consistently before saving.
     user.settings.preferredFilters = normalizeRecipeFilters(preferredFilters);
-
-    // Preserve dietary restrictions, dislikes, and allergies.
-    for (const key of LIST_FIELDS) {
-      if (req.body[key] !== undefined) {
-        user.settings[key] = req.body[key].map((item) => item.trim());
-      }
-    }
 
     // Preserve notification preferences.
     if (notifications !== undefined) {
@@ -803,8 +781,6 @@ function validText(value, maxLength) {
   );
 }
 
-const LIST_FIELDS = ['dietaryRestrictions', 'dislikes', 'allergies'];
-
 const NOTIFICATION_DEFAULTS = {
   dailySuggestions: true,
   groceryItems: true,
@@ -813,17 +789,6 @@ const NOTIFICATION_DEFAULTS = {
 };
 
 const NOTIFICATION_KEYS = Object.keys(NOTIFICATION_DEFAULTS);
-
-function validList(value) {
-  return (
-    Array.isArray(value) &&
-    value.length <= 30 &&
-    value.every(
-      (item) =>
-        typeof item === 'string' && item.trim().length > 0 && item.length <= 60
-    )
-  );
-}
 
 function validNotifications(value) {
   return (
@@ -846,13 +811,7 @@ function publicSettings(user) {
   const n = s.notifications || {};
 
   return {
-    servingSize: s.servingSize ?? 2,
-    location: s.location ?? '',
-    unitSystem: s.unitSystem ?? 'us',
-
     preferredFilters: normalizeRecipeFilters(s.preferredFilters),
-
-    ...Object.fromEntries(LIST_FIELDS.map((key) => [key, [...(s[key] || [])]])),
 
     notifications: Object.fromEntries(
       NOTIFICATION_KEYS.map((key) => [

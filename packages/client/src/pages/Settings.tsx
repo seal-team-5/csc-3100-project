@@ -8,8 +8,6 @@ import type { RecipeFilter } from '../lib/recipes';
 import { ErrorState, LoadingState, LoginPrompt } from '../components/PageState';
 import './Settings.css';
 
-type UnitSystem = 'us' | 'metric';
-
 const typeLabel = (type: string) =>
   FILTER_GROUPS.find((group) => group.type === type)?.label || type;
 
@@ -26,24 +24,6 @@ const DEFAULT_NOTIFICATIONS: Notifications = {
   weeklySummary: false,
   marketing: false,
 };
-
-const TEXT_PREFERENCES = [
-  {
-    key: 'dietaryRestrictions',
-    label: 'Dietary Restrictions',
-    placeholder: 'e.g. Vegetarian, No shellfish',
-  },
-  {
-    key: 'dislikes',
-    label: 'Dislikes',
-    placeholder: 'e.g. Blue cheese, Olives',
-  },
-  {
-    key: 'allergies',
-    label: 'Allergies',
-    placeholder: 'e.g. Peanuts, Dairy',
-  },
-] as const;
 
 const NOTIFICATION_OPTIONS: {
   key: keyof Notifications;
@@ -80,11 +60,7 @@ const NOTIFICATION_OPTIONS: {
 // unsaved edits. Preferred filters are sorted so their order doesn't matter.
 type FormValues = {
   username: string;
-  servingSize: number;
-  location: string;
-  unitSystem: UnitSystem;
   preferred: RecipeFilter[];
-  textPrefs: Record<string, string>;
   notifications: Notifications;
 };
 const snapshotOf = (values: FormValues) =>
@@ -93,14 +69,7 @@ const snapshotOf = (values: FormValues) =>
     preferred: [...values.preferred].sort((a, b) =>
       `${a.type}:${a.name}`.localeCompare(`${b.type}:${b.name}`)
     ),
-    textPrefs: TEXT_PREFERENCES.map(({ key }) => values.textPrefs[key] ?? ''),
   });
-
-const toList = (text: string) =>
-  text
-    .split(',')
-    .map((item) => item.trim())
-    .filter(Boolean);
 
 export default function Settings() {
   const navigate = useNavigate();
@@ -111,15 +80,11 @@ export default function Settings() {
 
   const [email, setEmail] = useState('');
   const [username, setUsername] = useState('');
-  const [servingSize, setServingSize] = useState(2);
-  const [location, setLocation] = useState('');
-  const [unitSystem, setUnitSystem] = useState<UnitSystem>('us');
   const [preferred, setPreferred] = useState<RecipeFilter[]>([]);
   const [filterGroups, setFilterGroups] = useState<Record<string, string[]>>(
     {}
   );
 
-  const [textPrefs, setTextPrefs] = useState<Record<string, string>>({});
   const [notifications, setNotifications] = useState<Notifications>(
     DEFAULT_NOTIFICATIONS
   );
@@ -153,25 +118,12 @@ export default function Settings() {
         if (controller.signal.aborted) return;
         const loaded: FormValues = {
           username: data.username ?? '',
-          servingSize: data.settings.servingSize,
-          location: data.settings.location,
-          unitSystem: data.settings.unitSystem,
           preferred: normalizeAvoidFilters(data.settings.preferredFilters),
-          textPrefs: Object.fromEntries(
-            TEXT_PREFERENCES.map(({ key }) => [
-              key,
-              (data.settings[key] ?? []).join(', '),
-            ])
-          ),
           notifications: data.settings.notifications ?? DEFAULT_NOTIFICATIONS,
         };
         setEmail(data.email ?? '');
         setUsername(loaded.username);
-        setServingSize(loaded.servingSize);
-        setLocation(loaded.location);
-        setUnitSystem(loaded.unitSystem);
         setPreferred(loaded.preferred);
-        setTextPrefs(loaded.textPrefs);
         setNotifications(loaded.notifications);
         setFilterGroups(recipeData.filterGroups ?? {});
         setSavedSnapshot(snapshotOf(loaded));
@@ -190,11 +142,7 @@ export default function Settings() {
     savedSnapshot !== null &&
     snapshotOf({
       username,
-      servingSize,
-      location,
-      unitSystem,
       preferred,
-      textPrefs,
       notifications,
     }) !== savedSnapshot;
 
@@ -245,11 +193,7 @@ export default function Settings() {
     // is in flight still count as unsaved.
     const submitted = snapshotOf({
       username,
-      servingSize,
-      location,
-      unitSystem,
       preferred,
-      textPrefs,
       notifications,
     });
     try {
@@ -259,16 +203,7 @@ export default function Settings() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           username,
-          servingSize,
-          location,
-          unitSystem,
           preferredFilters: preferred,
-          ...Object.fromEntries(
-            TEXT_PREFERENCES.map(({ key }) => [
-              key,
-              toList(textPrefs[key] ?? ''),
-            ])
-          ),
           notifications,
         }),
       });
@@ -379,45 +314,6 @@ export default function Settings() {
             />
           </div>
 
-          <div className="settings-field">
-            <label htmlFor="serving-size">Default Serving Size</label>
-            <input
-              className="form-control"
-              id="serving-size"
-              type="number"
-              min={1}
-              max={20}
-              step={1}
-              value={servingSize}
-              onChange={(e) => setServingSize(Number(e.target.value))}
-            />
-          </div>
-
-          <div className="settings-field">
-            <label htmlFor="location">Location</label>
-            <input
-              className="form-control"
-              id="location"
-              type="text"
-              maxLength={100}
-              value={location}
-              onChange={(e) => setLocation(e.target.value)}
-            />
-          </div>
-
-          <div className="settings-field">
-            <label htmlFor="unit-system">Preferred Unit System</label>
-            <select
-              className="form-control"
-              id="unit-system"
-              value={unitSystem}
-              onChange={(e) => setUnitSystem(e.target.value as UnitSystem)}
-            >
-              <option value="us">US Customary</option>
-              <option value="metric">Metric</option>
-            </select>
-          </div>
-
           <ChangePassword />
         </section>
 
@@ -470,26 +366,6 @@ export default function Settings() {
               </fieldset>
             );
           })}
-
-          {TEXT_PREFERENCES.map(({ key, label, placeholder }) => (
-            <div className="settings-field" key={key}>
-              <label htmlFor={key}>{label}</label>
-              <input
-                className="form-control"
-                id={key}
-                type="text"
-                placeholder={placeholder}
-                maxLength={500}
-                value={textPrefs[key] ?? ''}
-                onChange={(e) =>
-                  setTextPrefs((current) => ({
-                    ...current,
-                    [key]: e.target.value,
-                  }))
-                }
-              />
-            </div>
-          ))}
         </section>
 
         <section
