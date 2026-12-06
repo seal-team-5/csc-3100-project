@@ -29,6 +29,7 @@ export default function RecipeReview({
   initiallyOpen = false,
   canReview = true,
   onProfileClick,
+  onMessage,
 }: {
   recipeId: string;
   recipeName?: string;
@@ -37,6 +38,8 @@ export default function RecipeReview({
   canReview?: boolean;
   /** Called when a reviewer's name is clicked, e.g. to close a dialog. */
   onProfileClick?: () => void;
+  /** Shows "Review saved." elsewhere (e.g. under the recipe card). */
+  onMessage?: (text: string) => void;
 }) {
   const formId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -153,7 +156,8 @@ export default function RecipeReview({
         );
       }
 
-      setMessage('Review saved.');
+      if (onMessage) onMessage('Review saved.');
+      else setMessage('Review saved.');
       setIsOpen(false);
       reloadReviews();
     } catch (error) {
