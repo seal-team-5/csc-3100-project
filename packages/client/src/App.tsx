@@ -13,6 +13,7 @@ import Login from './pages/Login';
 import Profile, { ProfileRedirect } from './pages/Profile';
 import Settings from './pages/Settings';
 import NotFound from './pages/NotFound';
+import Coffee from './pages/Coffee';
 import ErrorBoundary from './components/ErrorBoundary';
 import './App.css';
 import './pages/History.css';
@@ -49,7 +50,10 @@ function Layout() {
   return (
     <>
       <nav className="navbar">
-        <h2>RecipeMe</h2>
+        <div className="navbar-brand">
+          <img src="/favicon.svg" alt="" className="navbar-icon" />
+          <h2>RecipeMe</h2>
+        </div>
         <div className="nav-links">
           {pages.map((page) => (
             <NavLink key={page.label} end to={page.to}>
@@ -81,6 +85,7 @@ const router = createBrowserRouter([
       // The Favorites page now lives on the profile page.
       { path: '/favorites', element: <ProfileRedirect /> },
       { path: '/settings', element: <Settings /> },
+      { path: '/coffee', element: <Coffee /> },
       { path: '/login', element: <Login /> },
       { path: '*', element: <NotFound /> },
     ],

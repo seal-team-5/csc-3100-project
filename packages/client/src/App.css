@@ -1015,3 +1015,18 @@
   padding: 6px 14px;
   font-size: 13px;
 }
+
+.navbar-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.navbar-icon {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+}
+
+.grocery-view-toggle + .section-subtitle {
+  margin-top: 12px;
+}
