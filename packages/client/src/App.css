@@ -948,3 +948,61 @@
 .review-author:hover {
   text-decoration: underline;
 }
+
+/* Reviews on the profile page */
+.profile-reviews {
+  margin-top: 32px;
+}
+.profile-review-list {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.profile-review-list li {
+  display: flex;
+  gap: 14px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--recipe-border);
+}
+.profile-review-list li:first-child {
+  padding-top: 0;
+}
+.profile-review-image {
+  flex-shrink: 0;
+  width: 64px;
+  height: 64px;
+  border-radius: 12px;
+  object-fit: cover;
+}
+.profile-review-body {
+  min-width: 0;
+}
+.profile-review-body p {
+  margin: 4px 0;
+}
+.profile-review-recipe {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--recipe-ink);
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 3px;
+}
+.profile-review-recipe:hover {
+  text-decoration-color: currentColor;
+}
+.profile-review-note {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  line-height: 1.5;
+}
+.profile-review-body time {
+  color: var(--recipe-muted);
+  font-size: 12px;
+}

@@ -7,7 +7,7 @@ their description. /profile redirects to the signed-in user's own profile.
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
-import RecipeCard from '../components/RecipeCard';
+import RecipeCard, { RecipeImage } from '../components/RecipeCard';
 import RecipeDialog from '../components/RecipeDialog';
 import {
   EmptyState,
@@ -38,6 +38,22 @@ type ProfileData = {
 };
 
 type LoadStatus = 'loading' | 'ready' | 'missing' | 'error';
+
+type ProfileReview = {
+  recipeId: string;
+  recipeName: string;
+  image: string;
+  rating: number;
+  note: string;
+  createdAt?: string;
+};
+
+type ReviewPage = {
+  reviews: ProfileReview[];
+  total: number;
+  page: number;
+  pageCount: number;
+};
 
 const formatMonthYear = (iso: string) =>
   new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' }).format(
@@ -221,6 +237,18 @@ export default function Profile() {
     ? { recipe: selectedRecipe, exactMatch: true, changedFilters: [] }
     : null;
 
+  // Open a reviewed recipe in the preview dialog. Use the favorites copy when
+  // there is one, because it also carries the recipe's tags.
+  const openReviewedRecipe = (review: ProfileReview) =>
+    setSelectedRecipe(
+      profile.favorites.find((recipe) => recipe.id === review.recipeId) ?? {
+        id: review.recipeId,
+        name: review.recipeName,
+        image: review.image,
+        filters: [],
+      }
+    );
+
   const initial = Array.from(profile.username.trim())[0]?.toUpperCase() ?? '?';
 
   return (
@@ -365,6 +393,14 @@ export default function Profile() {
         )}
       </section>
 
+      <ProfileReviews
+        key={profile.id}
+        profileId={profile.id}
+        username={profile.username}
+        isOwn={profile.isOwn}
+        onOpenRecipe={openReviewedRecipe}
+      />
+
       {dialogResult && (
         <RecipeDialog
           result={dialogResult}
@@ -375,6 +411,132 @@ export default function Profile() {
           favoriteIds={viewerFavorites ?? []}
           onFavoritesChange={setViewerFavorites}
         />
+      )}
+    </section>
+  );
+}
+
+// The reviews this person wrote, newest first, five per page.
+function ProfileReviews({
+  profileId,
+  username,
+  isOwn,
+  onOpenRecipe,
+}: {
+  profileId: string;
+  username: string;
+  isOwn: boolean;
+  onOpenRecipe: (review: ProfileReview) => void;
+}) {
+  const [page, setPage] = useState(1);
+  const [attempt, setAttempt] = useState(0);
+  const [data, setData] = useState<ReviewPage | null>(null);
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>(
+    'loading'
+  );
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    setStatus('loading');
+    fetch(
+      `/api/profiles/${encodeURIComponent(profileId)}/reviews?page=${page}`,
+      { signal }
+    )
+      .then(async (response) => {
+        if (!response.ok) throw new Error('Could not load reviews.');
+        const result: ReviewPage = await response.json();
+        if (signal.aborted) return;
+        setData(result);
+        setPage(result.page); // the server clamps out-of-range pages
+        setStatus('ready');
+      })
+      .catch(() => {
+        if (!signal.aborted) setStatus('error');
+      });
+    return () => controller.abort();
+  }, [profileId, page, attempt]);
+
+  const changePage = (next: number) => {
+    setPage(next);
+    document
+      .getElementById('profile-reviews-heading')
+      ?.scrollIntoView({ block: 'start' });
+  };
+
+  return (
+    <section
+      className="profile-reviews"
+      aria-labelledby="profile-reviews-heading"
+    >
+      <div className="recipe-section-heading">
+        <h2 id="profile-reviews-heading">
+          {isOwn ? 'Your reviews' : 'Reviews'}
+        </h2>
+        {data && (
+          <span role="status">
+            {data.total} {data.total === 1 ? 'review' : 'reviews'}
+          </span>
+        )}
+      </div>
+
+      {status === 'error' ? (
+        <ErrorState
+          message="Could not load these reviews."
+          onRetry={() => setAttempt((n) => n + 1)}
+        />
+      ) : !data ? (
+        <LoadingState label="Loading reviews…" />
+      ) : data.total === 0 ? (
+        <EmptyState
+          title="No reviews yet"
+          message={
+            isOwn
+              ? "You haven't reviewed any recipes yet. Open a recipe and choose Write a review."
+              : `${username} hasn't reviewed any recipes yet.`
+          }
+        />
+      ) : (
+        <>
+          <ul className="profile-review-list" aria-busy={status === 'loading'}>
+            {data.reviews.map((review) => (
+              <li key={review.recipeId}>
+                <RecipeImage
+                  image={review.image}
+                  name={review.recipeName}
+                  className="profile-review-image"
+                />
+                <div className="profile-review-body">
+                  <button
+                    className="profile-review-recipe"
+                    type="button"
+                    onClick={() => onOpenRecipe(review)}
+                  >
+                    {review.recipeName}
+                  </button>
+                  <p aria-label={`${review.rating} out of 5 stars`}>
+                    {'★'.repeat(review.rating)}
+                    {'☆'.repeat(5 - review.rating)} · {review.rating}/5
+                  </p>
+                  {review.note && (
+                    <p className="profile-review-note">{review.note}</p>
+                  )}
+                  {review.createdAt && (
+                    <time dateTime={review.createdAt}>
+                      {new Date(review.createdAt).toLocaleDateString()}
+                    </time>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+          <Pagination
+            page={data.page}
+            pageCount={data.pageCount}
+            onPageChange={changePage}
+            label="Review pages"
+          />
+        </>
       )}
     </section>
   );

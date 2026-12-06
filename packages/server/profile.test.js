@@ -22,14 +22,34 @@ const recipes = [
     Name: 'Tomato Pasta',
     Image: 'https://example.test/pasta.jpg',
     Filters: [{ type: 'cuisine', name: 'Italian' }],
-    Reviews: [{ rating: 5 }, { rating: 4 }],
+    Reviews: [
+      {
+        userId: userId,
+        rating: 5,
+        note: 'Loved it',
+        createdAt: '2026-03-01T00:00:00.000Z',
+      },
+      {
+        userId: otherId,
+        rating: 4,
+        note: 'Good',
+        createdAt: '2026-03-02T00:00:00.000Z',
+      },
+    ],
   },
   {
     _id: recipeB,
     Name: 'Green Salad',
     Image: '/design/recipe-placeholder.svg',
     Filters: [],
-    Reviews: [],
+    Reviews: [
+      {
+        userId: userId,
+        rating: 3,
+        note: '',
+        createdAt: '2026-04-01T00:00:00.000Z',
+      },
+    ],
   },
 ];
 
@@ -58,10 +78,25 @@ async function fixture(t) {
     }),
   };
   const Recipe = {
-    find: ({ _id }) => ({
+    find: (query) => ({
       select: () => ({
-        lean: async () =>
-          recipes.filter((recipe) => _id.$in.includes(recipe._id)),
+        lean: async () => {
+          if (query._id) {
+            return recipes.filter((recipe) =>
+              query._id.$in.includes(recipe._id)
+            );
+          }
+          // Reviews by one user: keep only that user's review of each recipe.
+          const wanted = String(query['Reviews.userId']);
+          return recipes.flatMap((recipe) => {
+            const mine = recipe.Reviews.filter(
+              (review) => String(review.userId) === wanted
+            );
+            return mine.length
+              ? [{ ...recipe, Reviews: mine.slice(0, 1) }]
+              : [];
+          });
+        },
       }),
     }),
   };
@@ -151,7 +186,8 @@ test('favorites are returned newest first with ratings, skipping deleted recipes
   assert.equal(pasta.averageRating, 4.5);
   assert.equal(pasta.reviewCount, 2);
   assert.equal(pasta.id, recipeA);
-  assert.equal(profile.favorites[0].averageRating, null);
+  assert.equal(profile.favorites[0].averageRating, 3);
+  assert.equal(profile.favorites[0].reviewCount, 1);
 });
 
 test('isOwn is true only for the signed-in profile owner', async (t) => {
@@ -256,4 +292,92 @@ test('cross-origin edits are blocked', async (t) => {
     }
   );
   assert.equal(response.status, 403);
+});
+
+test("a profile's reviews are listed newest first with recipe details", async (t) => {
+  const api = await fixture(t);
+  api.addUser();
+  const response = await api.request(`/api/profiles/${userId}/reviews`);
+  assert.equal(response.status, 200);
+  const payload = await response.json();
+  assert.equal(payload.total, 2);
+  assert.equal(payload.page, 1);
+  assert.equal(payload.pageCount, 1);
+  assert.deepEqual(
+    payload.reviews.map((review) => [review.recipeName, review.rating]),
+    [
+      ['Green Salad', 3],
+      ['Tomato Pasta', 5],
+    ]
+  );
+  assert.equal(payload.reviews[1].note, 'Loved it');
+  assert.equal(payload.reviews[1].recipeId, recipeA);
+  // Only this user's review: nothing from other reviewers, no private fields.
+  const text = JSON.stringify(payload);
+  assert.ok(!text.includes('Good'));
+  assert.ok(!text.includes('cook@example.test'));
+});
+
+test('review pages are 5 at a time and the page number is clamped', async (t) => {
+  const api = await fixture(t);
+  api.addUser();
+  const original = recipes.slice();
+  t.after(() => recipes.splice(0, recipes.length, ...original));
+  for (let index = 0; index < 10; index++) {
+    recipes.push({
+      _id: String(index).padStart(24, 'd'),
+      Name: `Extra ${index}`,
+      Image: '',
+      Filters: [],
+      Reviews: [
+        {
+          userId,
+          rating: 4,
+          note: '',
+          createdAt: new Date(2026, 5, index + 1).toISOString(),
+        },
+      ],
+    });
+  }
+  const first = await (
+    await api.request(`/api/profiles/${userId}/reviews`)
+  ).json();
+  assert.equal(first.total, 12);
+  assert.equal(first.pageCount, 3);
+  assert.equal(first.reviews.length, 5);
+  assert.equal(first.reviews[0].recipeName, 'Extra 9');
+  const last = await (
+    await api.request(`/api/profiles/${userId}/reviews?page=3`)
+  ).json();
+  assert.equal(last.reviews.length, 2);
+  const clamped = await (
+    await api.request(`/api/profiles/${userId}/reviews?page=99`)
+  ).json();
+  assert.equal(clamped.page, 3);
+  const bad = await (
+    await api.request(`/api/profiles/${userId}/reviews?page=abc`)
+  ).json();
+  assert.equal(bad.page, 1);
+});
+
+test('a user with no reviews gets an empty list; bad ids are rejected', async (t) => {
+  const api = await fixture(t);
+  const quietId = '100000000000000000000003';
+  api.addUser(quietId, {
+    username: 'Quiet Cook',
+    email: 'quiet@example.test',
+  });
+  const empty = await (
+    await api.request(`/api/profiles/${quietId}/reviews`)
+  ).json();
+  assert.deepEqual(empty, { reviews: [], total: 0, page: 1, pageCount: 1 });
+  assert.equal(
+    (await api.request('/api/profiles/not-an-id/reviews')).status,
+    400
+  );
+  assert.equal(
+    (await api.request('/api/profiles/300000000000000000000003/reviews'))
+      .status,
+    404
+  );
 });

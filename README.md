@@ -138,6 +138,11 @@ member-since date and favorite recipes are exposed (never the email address).
 viewer is signed in as the profile owner. Favorites are returned newest first as
 recipe summaries, and the profile page paginates them.
 
+`GET /api/profiles/:id/reviews?page=1` returns the reviews that user wrote,
+newest first, five per page, with the recipe name and image for each. The
+response includes `total`, `page` and `pageCount`; out-of-range pages are
+clamped to the last page.
+
 `PUT /api/profile` updates the signed-in user's description. The user comes from
 the session, never from the URL, so nobody can edit another person's profile.
 

@@ -993,6 +993,7 @@ var dummyHash = await bcrypt3.hash(
   BCRYPT_ROUNDS
 );
 var PROFILE_BIO_MAX = 500;
+var PROFILE_REVIEWS_PAGE_SIZE = 5;
 function createApp(options) {
   const {
     User,
@@ -1516,6 +1517,51 @@ function createApp(options) {
       console.error("Profile query failed:", error.name);
       return res.status(503).json({
         error: "Unable to load this profile. Please try again."
+      });
+    }
+  });
+  app.get("/api/profiles/:id/reviews", async (req, res) => {
+    if (!/^[a-f\d]{24}$/i.test(req.params.id)) {
+      return res.status(400).json({ error: "Invalid profile ID." });
+    }
+    const requested = Number(req.query.page);
+    const page = Number.isInteger(requested) && requested > 0 ? requested : 1;
+    try {
+      const profileUser = await User.findById(req.params.id);
+      if (!profileUser) {
+        return res.status(404).json({ error: "Profile not found." });
+      }
+      const documents = await Recipe.find({ "Reviews.userId": profileUser._id }).select({
+        Name: 1,
+        Image: 1,
+        Reviews: { $elemMatch: { userId: profileUser._id } }
+      }).lean();
+      const all = documents.filter((recipe) => recipe.Reviews?.[0]).map((recipe) => ({
+        recipeId: String(recipe._id),
+        recipeName: recipe.Name,
+        image: recipe.Image,
+        rating: recipe.Reviews[0].rating,
+        note: recipe.Reviews[0].note || "",
+        createdAt: recipe.Reviews[0].createdAt
+      })).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+      const pageCount = Math.max(
+        1,
+        Math.ceil(all.length / PROFILE_REVIEWS_PAGE_SIZE)
+      );
+      const current = Math.min(page, pageCount);
+      return res.json({
+        reviews: all.slice(
+          (current - 1) * PROFILE_REVIEWS_PAGE_SIZE,
+          current * PROFILE_REVIEWS_PAGE_SIZE
+        ),
+        total: all.length,
+        page: current,
+        pageCount
+      });
+    } catch (error) {
+      console.error("Profile reviews query failed:", error.name);
+      return res.status(503).json({
+        error: "Unable to load these reviews. Please try again."
       });
     }
   });
