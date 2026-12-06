@@ -1424,6 +1424,7 @@ function createApp(options) {
       return res.status(404).json({ error: "Recipe not found." });
     }
     const reviews = (recipe.Reviews || []).map((review) => ({
+      userId: review.userId?._id ? String(review.userId._id) : null,
       username: review.userId?.username || "Deleted user",
       rating: review.rating,
       note: review.note,

@@ -651,6 +651,7 @@ export function createApp(options) {
     // Return public usernames only, never account emails or password hashes.
     const reviews = (recipe.Reviews || [])
       .map((review) => ({
+        userId: review.userId?._id ? String(review.userId._id) : null,
         username: review.userId?.username || 'Deleted user',
         rating: review.rating,
         note: review.note,
