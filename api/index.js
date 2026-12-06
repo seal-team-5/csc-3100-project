@@ -992,6 +992,7 @@ var dummyHash = await bcrypt3.hash(
   "unused-password-for-timing-only",
   BCRYPT_ROUNDS
 );
+var PROFILE_BIO_MAX = 500;
 function createApp(options) {
   const {
     User,
@@ -1474,6 +1475,62 @@ function createApp(options) {
     return res.json({
       settings: publicSettings(user),
       username: user.username
+    });
+  });
+  app.get("/api/profiles/:id", async (req, res) => {
+    if (!/^[a-f\d]{24}$/i.test(req.params.id)) {
+      return res.status(400).json({ error: "Invalid profile ID." });
+    }
+    try {
+      const [profileUser, viewer] = await Promise.all([
+        User.findById(req.params.id),
+        getAuthenticatedUser(req)
+      ]);
+      if (!profileUser) {
+        return res.status(404).json({ error: "Profile not found." });
+      }
+      const favoriteIds = (profileUser.favorites || []).filter((id) => /^[a-f\d]{24}$/i.test(id)).reverse();
+      const documents = favoriteIds.length ? await Recipe.find({ _id: { $in: favoriteIds } }).select("Image Name Filters Reviews").lean() : [];
+      const byId = new Map(documents.map((doc) => [String(doc._id), doc]));
+      const favorites = favoriteIds.map((id) => byId.get(id)).filter(Boolean).map((recipe) => ({
+        id: String(recipe._id),
+        image: recipe.Image,
+        name: recipe.Name,
+        filters: normalizeRecipeFilters(recipe.Filters),
+        ...ratingSummary(recipe.Reviews)
+      }));
+      return res.json({
+        profile: {
+          id: String(profileUser._id),
+          username: profileUser.username,
+          bio: profileUser.bio || "",
+          memberSince: profileUser._id.getTimestamp().toISOString(),
+          isOwn: Boolean(
+            viewer && String(viewer._id) === String(profileUser._id)
+          ),
+          favorites
+        }
+      });
+    } catch (error) {
+      console.error("Profile query failed:", error.name);
+      return res.status(503).json({
+        error: "Unable to load this profile. Please try again."
+      });
+    }
+  });
+  app.put("/api/profile", async (req, res) => {
+    const user = await getAuthenticatedUser(req);
+    if (!user) return res.status(401).json({ error: "Please log in." });
+    const { bio } = req.body || {};
+    if (typeof bio !== "string" || bio.trim().length > PROFILE_BIO_MAX) {
+      return res.status(400).json({
+        error: `Description must be text with at most ${PROFILE_BIO_MAX} characters.`
+      });
+    }
+    user.bio = bio.trim();
+    await user.save();
+    return res.json({
+      profile: { id: String(user._id), username: user.username, bio: user.bio }
     });
   });
   registerGoogleAuth(app, {
