@@ -53,6 +53,7 @@ var userSchema = new Schema(
       match: /^\$2[ab]\$12\$[./A-Za-z0-9]{53}$/
     },
     favorites: { type: [String], default: [] },
+    bio: { type: String, default: "", trim: true, maxlength: 500 },
     settings: {
       preferredFilters: {
         type: [

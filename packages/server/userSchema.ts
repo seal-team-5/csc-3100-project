@@ -25,6 +25,7 @@ export type User = {
   googleId?: string; /* set for accounts that signed in with Google */
   password?: string; /* bcrypt hash; never a plaintext password. Absent for Google-only accounts. */
   favorites: string[]; /* array of recipe IDs */
+  bio: string;
   recipeProgress: RecipeProgress[];
   generatedRecipes: {
     recipeId: mongoose.Types.ObjectId;
@@ -68,6 +69,7 @@ const userSchema = new Schema<User>(
     },
 
     favorites: { type: [String], default: [] },
+    bio: { type: String, default: '', trim: true, maxlength: 500 },
     settings: {
       preferredFilters: {
         type: [
