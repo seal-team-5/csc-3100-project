@@ -215,6 +215,7 @@ export default function RecipeDialog({
                     recipeId={id}
                     recipeName={detail.name}
                     canReview={loggedIn === true}
+                    onProfileClick={onClose}
                   />
                 </section>
               </>

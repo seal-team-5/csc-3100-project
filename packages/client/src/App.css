@@ -939,3 +939,12 @@
 .profile-about form .login-error {
   margin-top: 12px;
 }
+
+/* Reviewer names link to their profile */
+.review-author {
+  color: inherit;
+  text-decoration: none;
+}
+.review-author:hover {
+  text-decoration: underline;
+}

@@ -1,9 +1,12 @@
 import { LOGIN_REQUIRED } from '../lib/auth';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import './RecipeReview.css';
 
 type SavedReview = {
+  /** The reviewer's profile id; null if their account was deleted. */
+  userId: string | null;
   username: string;
   rating: number;
   note: string;
@@ -22,12 +25,15 @@ export default function RecipeReview({
   recipeName,
   initiallyOpen = false,
   canReview = true,
+  onProfileClick,
 }: {
   recipeId: string;
   recipeName?: string;
   initiallyOpen?: boolean;
   /** Guests can read reviews but not write them. */
   canReview?: boolean;
+  /** Called when a reviewer's name is clicked, e.g. to close a dialog. */
+  onProfileClick?: () => void;
 }) {
   const formId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -189,7 +195,17 @@ export default function RecipeReview({
               {data.reviews.map((review, index) => (
                 <li key={`${review.createdAt}-${index}`}>
                   <strong>
-                    {review.username}
+                    {review.userId ? (
+                      <Link
+                        className="review-author"
+                        to={`/profile/${review.userId}`}
+                        onClick={onProfileClick}
+                      >
+                        {review.username}
+                      </Link>
+                    ) : (
+                      review.username
+                    )}
                     {review.isOwn ? ' (you)' : ''}
                   </strong>
 
