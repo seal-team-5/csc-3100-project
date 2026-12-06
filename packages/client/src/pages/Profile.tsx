@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
 import RecipeCard, { RecipeImage } from '../components/RecipeCard';
+import EditReviewDialog from '../components/EditReviewDialog';
 import RecipeDialog from '../components/RecipeDialog';
 import {
   EmptyState,
@@ -434,6 +435,9 @@ function ProfileReviews({
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>(
     'loading'
   );
+  const [editingReview, setEditingReview] = useState<ProfileReview | null>(
+    null
+  );
 
   useEffect(() => {
     const controller = new AbortController();
@@ -526,6 +530,18 @@ function ProfileReviews({
                       {new Date(review.createdAt).toLocaleDateString()}
                     </time>
                   )}
+                  {isOwn && (
+                    <div className="profile-review-actions">
+                      <button
+                        className="secondary-button profile-review-edit"
+                        type="button"
+                        onClick={() => setEditingReview(review)}
+                        aria-label={`Edit your review of ${review.recipeName}`}
+                      >
+                        Edit review
+                      </button>
+                    </div>
+                  )}
                 </div>
               </li>
             ))}
@@ -537,6 +553,20 @@ function ProfileReviews({
             label="Review pages"
           />
         </>
+      )}
+      {editingReview && (
+        <EditReviewDialog
+          key={editingReview.recipeId}
+          recipeId={editingReview.recipeId}
+          recipeName={editingReview.recipeName}
+          initialRating={editingReview.rating}
+          initialNote={editingReview.note}
+          onClose={() => setEditingReview(null)}
+          onSaved={() => {
+            setEditingReview(null);
+            setAttempt((n) => n + 1); // reload this page of reviews
+          }}
+        />
       )}
     </section>
   );
