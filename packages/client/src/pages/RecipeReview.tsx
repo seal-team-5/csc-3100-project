@@ -2,7 +2,10 @@ import { LOGIN_REQUIRED } from '../lib/auth';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link } from 'react-router-dom';
+import Pagination from '../components/Pagination';
 import './RecipeReview.css';
+
+const REVIEWS_PER_PAGE = 5;
 
 type SavedReview = {
   /** The reviewer's profile id; null if their account was deleted. */
@@ -48,6 +51,7 @@ export default function RecipeReview({
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [attempt, setAttempt] = useState(0);
+  const [reviewPage, setReviewPage] = useState(1);
 
   // Open and close the native review dialog.
   useEffect(() => {
@@ -60,6 +64,11 @@ export default function RecipeReview({
       element.close();
     }
   }, [isOpen]);
+
+  // A different recipe starts on its first page of reviews.
+  useEffect(() => {
+    setReviewPage(1);
+  }, [recipeId]);
 
   // Load reviews for this recipe.
   useEffect(() => {
@@ -157,6 +166,16 @@ export default function RecipeReview({
   }
 
   const hasOwnReview = data?.reviews.some((review) => review.isOwn);
+  const reviewPageCount = Math.max(
+    1,
+    Math.ceil((data?.reviews.length ?? 0) / REVIEWS_PER_PAGE)
+  );
+  const currentReviewPage = Math.min(reviewPage, reviewPageCount);
+  const visibleReviews =
+    data?.reviews.slice(
+      (currentReviewPage - 1) * REVIEWS_PER_PAGE,
+      currentReviewPage * REVIEWS_PER_PAGE
+    ) ?? [];
 
   return (
     <section
@@ -192,8 +211,8 @@ export default function RecipeReview({
 
           {data.reviews.length > 0 && (
             <ul className="review-list">
-              {data.reviews.map((review, index) => (
-                <li key={`${review.createdAt}-${index}`}>
+              {visibleReviews.map((review, index) => (
+                <li key={`${review.createdAt}-${currentReviewPage}-${index}`}>
                   <strong>
                     {review.userId ? (
                       <Link
@@ -223,6 +242,13 @@ export default function RecipeReview({
               ))}
             </ul>
           )}
+
+          <Pagination
+            page={currentReviewPage}
+            pageCount={reviewPageCount}
+            onPageChange={setReviewPage}
+            label="Review pages"
+          />
         </>
       )}
 
