@@ -149,6 +149,11 @@ var reviewSchema = new Schema2(
 );
 var recipeSchema = new Schema2(
   {
+    createdBy: {
+      type: Schema2.Types.ObjectId,
+      ref: "User",
+      required: false
+    },
     Image: {
       type: String,
       required: true,
@@ -1086,7 +1091,10 @@ function createApp(options) {
       return res.status(400).json({ error: input.error });
     }
     try {
-      const recipe = await Recipe.create(input.recipe);
+      const recipe = await Recipe.create({
+        ...input.recipe,
+        createdBy: user._id
+      });
       return res.status(201).json({
         recipe: {
           id: String(recipe._id),
@@ -1501,6 +1509,16 @@ function createApp(options) {
         filters: normalizeRecipeFilters(recipe.Filters),
         ...ratingSummary(recipe.Reviews)
       }));
+      const myRecipeDocuments = await Recipe.find({
+        createdBy: profileUser._id
+      }).select("Image Name Filters Reviews").lean();
+      const myRecipes = myRecipeDocuments.map((recipe) => ({
+        id: String(recipe._id),
+        image: recipe.Image,
+        name: recipe.Name,
+        filters: normalizeRecipeFilters(recipe.Filters),
+        ...ratingSummary(recipe.Reviews)
+      }));
       return res.json({
         profile: {
           id: String(profileUser._id),
@@ -1510,7 +1528,8 @@ function createApp(options) {
           isOwn: Boolean(
             viewer && String(viewer._id) === String(profileUser._id)
           ),
-          favorites
+          favorites,
+          myRecipes
         }
       });
     } catch (error) {
