@@ -688,7 +688,7 @@ function recipeInput(body = {}) {
       return { error: "Enter a valid HTTPS image URL, or leave it blank." };
     }
   }
-  if (!Array.isArray(filters) || filters.length > 30 || !filters.every(
+  if (!Array.isArray(filters) || filters.length === 0 || filters.length > 30 || !filters.every(
     (filter) => filter && text(filter.name, 60) && text(filter.type, 60)
   )) {
     return { error: "Choose at most 30 valid preference filters." };
