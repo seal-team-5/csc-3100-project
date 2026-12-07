@@ -147,7 +147,10 @@ export function createApp(options) {
     }
 
     try {
-      const recipe = await Recipe.create(input.recipe);
+      const recipe = await Recipe.create({
+        ...input.recipe,
+        createdBy: user._id,
+      });
 
       return res.status(201).json({
         recipe: {
@@ -781,6 +784,20 @@ export function createApp(options) {
           ...ratingSummary(recipe.Reviews),
         }));
 
+        const myRecipeDocuments = await Recipe.find({
+          createdBy: profileUser._id,
+        })
+          .select('Image Name Filters Reviews')
+          .lean();
+        
+        const myRecipes = myRecipeDocuments.map((recipe) => ({
+          id: String(recipe._id),
+          image: recipe.Image,
+          name: recipe.Name,
+          filters: normalizeRecipeFilters(recipe.Filters),
+          ...ratingSummary(recipe.Reviews),
+        }));
+
       return res.json({
         profile: {
           id: String(profileUser._id),
@@ -791,6 +808,7 @@ export function createApp(options) {
             viewer && String(viewer._id) === String(profileUser._id)
           ),
           favorites,
+          myRecipes,
         },
       });
     } catch (error) {

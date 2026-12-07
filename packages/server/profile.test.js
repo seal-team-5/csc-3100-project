@@ -153,6 +153,7 @@ test('a profile is public and exposes only safe fields', async (t) => {
     'id',
     'isOwn',
     'memberSince',
+    'myRecipes',
     'username',
   ]);
   const text = JSON.stringify(profile);
