@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import RecipeReview from './RecipeReview';
 import RecipeCard from '../components/RecipeCard';
 import RecipeDialog from '../components/RecipeDialog';
+import Pagination from '../components/Pagination';
 import type { RecipeSummary } from '../lib/recipes';
 import {
   EmptyState,
@@ -27,9 +28,8 @@ type HistoryEntry = {
 };
 
 export default function History() {
-  const suggestionGrid = useRef<HTMLDivElement>(null);
-  const [suggestionsExpanded, setSuggestionsExpanded] = useState(false);
-  const [suggestionsPerRow, setSuggestionsPerRow] = useState(1);
+  const [suggestionsPage, setSuggestionsPage] = useState(1);
+  const suggestionsPerPage = 6;
   const [generated, setGenerated] = useState<GeneratedRecipe[]>([]);
   const [openedRecipe, setOpenedRecipe] = useState<RecipeSummary | null>(null);
   const [favoriteIds, setFavoriteIds] = useState<string[]>([]);
@@ -91,6 +91,7 @@ export default function History() {
 
   useEffect(() => {
     const controller = new AbortController();
+    setSuggestionsPage(1);
     fetch('/api/recipe-history', {
       signal: controller.signal,
       cache: 'no-store',
@@ -129,21 +130,7 @@ export default function History() {
     return () => controller.abort();
   }, [attempt]);
 
-  // Match the collapsed list to one row at the current screen width.
-  useEffect(() => {
-    const grid = suggestionGrid.current;
-    if (!grid) return;
-    const updateRowSize = () => {
-      const columns = getComputedStyle(grid).gridTemplateColumns;
-      setSuggestionsPerRow(
-        columns === 'none' ? 1 : columns.split(/\s+/).length
-      );
-    };
-    const observer = new ResizeObserver(updateRowSize);
-    observer.observe(grid);
-    updateRowSize();
-    return () => observer.disconnect();
-  }, [generatedLoading, generatedError, generated.length]);
+
 
   // Keep the opened form visible, including in a long history list.
   useEffect(() => {
@@ -352,12 +339,13 @@ export default function History() {
               <div
                 className="recipe-grid"
                 id="generated-recipe-list"
-                ref={suggestionGrid}
               >
-                {(suggestionsExpanded
-                  ? generated
-                  : generated.slice(0, suggestionsPerRow)
-                ).map((item, index) => (
+                {generated
+                  .slice(
+                  (suggestionsPage - 1) * suggestionsPerPage,
+                  suggestionsPage * suggestionsPerPage
+                )
+                .map((item, index) => (
                   <RecipeCard
                     key={item.recipeId + '-' + index}
                     recipe={
@@ -372,19 +360,12 @@ export default function History() {
                   />
                 ))}
               </div>
-              {generated.length > suggestionsPerRow && (
-                <button
-                  className="secondary-button history-suggestions-toggle"
-                  type="button"
-                  aria-expanded={suggestionsExpanded}
-                  aria-controls="generated-recipe-list"
-                  onClick={() => setSuggestionsExpanded((value) => !value)}
-                >
-                  {suggestionsExpanded
-                    ? 'Show fewer recipes'
-                    : 'Show all recipe suggestions'}
-                </button>
-              )}
+              <Pagination
+                page={suggestionsPage}
+                pageCount={Math.ceil(generated.length / suggestionsPerPage)}
+                onPageChange={setSuggestionsPage}
+                label="Generated recipe pages"
+              />
             </>
           ) : (
             <EmptyState
