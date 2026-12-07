@@ -93,6 +93,12 @@ export default function CreateRecipeDialog({
       );
       return;
     }
+
+    if (filters.length === 0) {
+      setError('Choose at least one preference filter.');
+      return;
+    }
+    
     submitting.current = true;
     setSaving(true);
     setError('');
@@ -278,7 +284,7 @@ export default function CreateRecipeDialog({
           />
           {Object.keys(filterGroups).length > 0 && (
             <details className="create-recipe-filters">
-              <summary>Preference filters (optional)</summary>
+              <summary>Preference filters (required)</summary>
               <p>Select only preferences this recipe meets.</p>
               {Object.entries(filterGroups).map(([type, names]) => (
                 <fieldset className="filter-group" key={type}>

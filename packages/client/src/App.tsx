@@ -10,23 +10,29 @@ import Home from './pages/Home';
 import History from './pages/History';
 import GroceryList from './pages/GroceryList';
 import Login from './pages/Login';
-import Favorites from './pages/Favorites';
+import Profile, { ProfileRedirect } from './pages/Profile';
 import Settings from './pages/Settings';
 import NotFound from './pages/NotFound';
+import Coffee from './pages/Coffee';
 import ErrorBoundary from './components/ErrorBoundary';
 import './App.css';
 import './pages/History.css';
-import Coffee from './pages/Coffee';
 
 function Layout() {
   const location = useLocation();
-  const [loggedIn, setLoggedIn] = useState(false);
+  const [userId, setUserId] = useState<string | null>(null);
 
   // Re-check the session whenever the route changes, ex) after login/logout)
   useEffect(() => {
     const controller = new AbortController();
-    fetch('/api/auth/me', { signal: controller.signal })
-      .then((response) => setLoggedIn(response.ok))
+    const { signal } = controller;
+    fetch('/api/auth/me', { signal })
+      .then(async (response) => {
+        if (signal.aborted) return;
+        if (!response.ok) return setUserId(null);
+        const data: { user: { id: string } } = await response.json();
+        if (!signal.aborted) setUserId(data.user.id);
+      })
       .catch(() => {
         // ignore aborted & failed requests
       });
@@ -34,12 +40,12 @@ function Layout() {
   }, [location.pathname]);
 
   const pages = [
-    'Home',
-    'Grocery List',
-    'History',
-    'Favorites',
-    'Settings',
-    ...(loggedIn ? [] : ['Login']),
+    { label: 'Home', to: '/' },
+    { label: 'Grocery List', to: '/grocery-list' },
+    { label: 'History', to: '/history' },
+    ...(userId ? [{ label: 'Profile', to: `/profile/${userId}` }] : []),
+    { label: 'Settings', to: '/settings' },
+    ...(userId ? [] : [{ label: 'Login', to: '/login' }]),
   ];
   return (
     <>
@@ -50,16 +56,8 @@ function Layout() {
         </div>
         <div className="nav-links">
           {pages.map((page) => (
-            <NavLink
-              key={page}
-              end
-              to={
-                page === 'Home'
-                  ? '/'
-                  : `/${page.toLowerCase().replaceAll(' ', '-')}`
-              }
-            >
-              {page}
+            <NavLink key={page.label} end to={page.to}>
+              {page.label}
             </NavLink>
           ))}
         </div>
@@ -82,7 +80,10 @@ const router = createBrowserRouter([
       { path: '/', element: <Home /> },
       { path: '/grocery-list', element: <GroceryList /> },
       { path: '/history', element: <History /> },
-      { path: '/favorites', element: <Favorites /> },
+      { path: '/profile', element: <ProfileRedirect /> },
+      { path: '/profile/:id', element: <Profile /> },
+      // The Favorites page now lives on the profile page.
+      { path: '/favorites', element: <ProfileRedirect /> },
       { path: '/settings', element: <Settings /> },
       { path: '/coffee', element: <Coffee /> },
       { path: '/login', element: <Login /> },

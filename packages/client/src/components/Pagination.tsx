@@ -18,14 +18,16 @@ export default function Pagination({
   page,
   pageCount,
   onPageChange,
+  label = 'Recipe pages',
 }: {
   page: number;
   pageCount: number;
   onPageChange: (page: number) => void;
+  label?: string;
 }) {
   if (pageCount <= 1) return null;
   return (
-    <nav className="pagination" aria-label="Recipe pages">
+    <nav className="pagination" aria-label={label}>
       <button
         className="secondary-button"
         disabled={page === 1}

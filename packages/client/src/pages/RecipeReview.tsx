@@ -1,9 +1,15 @@
 import { LOGIN_REQUIRED } from '../lib/auth';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
+import { Link } from 'react-router-dom';
+import Pagination from '../components/Pagination';
 import './RecipeReview.css';
 
+const REVIEWS_PER_PAGE = 5;
+
 type SavedReview = {
+  /** The reviewer's profile id; null if their account was deleted. */
+  userId: string | null;
   username: string;
   rating: number;
   note: string;
@@ -22,12 +28,18 @@ export default function RecipeReview({
   recipeName,
   initiallyOpen = false,
   canReview = true,
+  onProfileClick,
+  onMessage,
 }: {
   recipeId: string;
   recipeName?: string;
   initiallyOpen?: boolean;
   /** Guests can read reviews but not write them. */
   canReview?: boolean;
+  /** Called when a reviewer's name is clicked, e.g. to close a dialog. */
+  onProfileClick?: () => void;
+  /** Shows "Review saved." elsewhere (e.g. under the recipe card). */
+  onMessage?: (text: string) => void;
 }) {
   const formId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -42,6 +54,7 @@ export default function RecipeReview({
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [attempt, setAttempt] = useState(0);
+  const [reviewPage, setReviewPage] = useState(1);
 
   // Open and close the native review dialog.
   useEffect(() => {
@@ -54,6 +67,11 @@ export default function RecipeReview({
       element.close();
     }
   }, [isOpen]);
+
+  // A different recipe starts on its first page of reviews.
+  useEffect(() => {
+    setReviewPage(1);
+  }, [recipeId]);
 
   // Load reviews for this recipe.
   useEffect(() => {
@@ -138,7 +156,8 @@ export default function RecipeReview({
         );
       }
 
-      setMessage('Review saved.');
+      if (onMessage) onMessage('Review saved.');
+      else setMessage('Review saved.');
       setIsOpen(false);
       reloadReviews();
     } catch (error) {
@@ -151,6 +170,16 @@ export default function RecipeReview({
   }
 
   const hasOwnReview = data?.reviews.some((review) => review.isOwn);
+  const reviewPageCount = Math.max(
+    1,
+    Math.ceil((data?.reviews.length ?? 0) / REVIEWS_PER_PAGE)
+  );
+  const currentReviewPage = Math.min(reviewPage, reviewPageCount);
+  const visibleReviews =
+    data?.reviews.slice(
+      (currentReviewPage - 1) * REVIEWS_PER_PAGE,
+      currentReviewPage * REVIEWS_PER_PAGE
+    ) ?? [];
 
   return (
     <section
@@ -186,10 +215,20 @@ export default function RecipeReview({
 
           {data.reviews.length > 0 && (
             <ul className="review-list">
-              {data.reviews.map((review, index) => (
-                <li key={`${review.createdAt}-${index}`}>
+              {visibleReviews.map((review, index) => (
+                <li key={`${review.createdAt}-${currentReviewPage}-${index}`}>
                   <strong>
-                    {review.username}
+                    {review.userId ? (
+                      <Link
+                        className="review-author"
+                        to={`/profile/${review.userId}`}
+                        onClick={onProfileClick}
+                      >
+                        {review.username}
+                      </Link>
+                    ) : (
+                      review.username
+                    )}
                     {review.isOwn ? ' (you)' : ''}
                   </strong>
 
@@ -207,6 +246,13 @@ export default function RecipeReview({
               ))}
             </ul>
           )}
+
+          <Pagination
+            page={currentReviewPage}
+            pageCount={reviewPageCount}
+            onPageChange={setReviewPage}
+            label="Review pages"
+          />
         </>
       )}
 

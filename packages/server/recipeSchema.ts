@@ -18,12 +18,14 @@ export type Review = {
 };
 
 export type Recipe = {
+  createdBy?: mongoose.Types.ObjectId;
   Image: string;
   Name: string;
   Ingredients: string[];
   Instructions: string[];
   Filters: Filter[];
   Reviews: Review[];
+  
 };
 
 const reviewSchema = new Schema<Review>(
@@ -59,6 +61,11 @@ const reviewSchema = new Schema<Review>(
 
 const recipeSchema = new Schema<Recipe>(
   {
+    createdBy: {
+      type: Schema.Types.ObjectId,
+      ref: 'User',
+      required: false,
+    },
     Image: {
       type: String,
       required: true,

@@ -53,6 +53,7 @@ var userSchema = new Schema(
       match: /^\$2[ab]\$12\$[./A-Za-z0-9]{53}$/
     },
     favorites: { type: [String], default: [] },
+    bio: { type: String, default: "", trim: true, maxlength: 500 },
     settings: {
       preferredFilters: {
         type: [
@@ -148,6 +149,11 @@ var reviewSchema = new Schema2(
 );
 var recipeSchema = new Schema2(
   {
+    createdBy: {
+      type: Schema2.Types.ObjectId,
+      ref: "User",
+      required: false
+    },
     Image: {
       type: String,
       required: true,
@@ -682,7 +688,7 @@ function recipeInput(body = {}) {
       return { error: "Enter a valid HTTPS image URL, or leave it blank." };
     }
   }
-  if (!Array.isArray(filters) || filters.length > 30 || !filters.every(
+  if (!Array.isArray(filters) || filters.length === 0 || filters.length > 30 || !filters.every(
     (filter) => filter && text(filter.name, 60) && text(filter.type, 60)
   )) {
     return { error: "Choose at most 30 valid preference filters." };
@@ -991,6 +997,8 @@ var dummyHash = await bcrypt3.hash(
   "unused-password-for-timing-only",
   BCRYPT_ROUNDS
 );
+var PROFILE_BIO_MAX = 500;
+var PROFILE_REVIEWS_PAGE_SIZE = 5;
 function createApp(options) {
   const {
     User,
@@ -1083,7 +1091,10 @@ function createApp(options) {
       return res.status(400).json({ error: input.error });
     }
     try {
-      const recipe = await Recipe.create(input.recipe);
+      const recipe = await Recipe.create({
+        ...input.recipe,
+        createdBy: user._id
+      });
       return res.status(201).json({
         recipe: {
           id: String(recipe._id),
@@ -1422,6 +1433,7 @@ function createApp(options) {
       return res.status(404).json({ error: "Recipe not found." });
     }
     const reviews = (recipe.Reviews || []).map((review) => ({
+      userId: review.userId?._id ? String(review.userId._id) : null,
       username: review.userId?.username || "Deleted user",
       rating: review.rating,
       note: review.note,
@@ -1473,6 +1485,118 @@ function createApp(options) {
     return res.json({
       settings: publicSettings(user),
       username: user.username
+    });
+  });
+  app.get("/api/profiles/:id", async (req, res) => {
+    if (!/^[a-f\d]{24}$/i.test(req.params.id)) {
+      return res.status(400).json({ error: "Invalid profile ID." });
+    }
+    try {
+      const [profileUser, viewer] = await Promise.all([
+        User.findById(req.params.id),
+        getAuthenticatedUser(req)
+      ]);
+      if (!profileUser) {
+        return res.status(404).json({ error: "Profile not found." });
+      }
+      const favoriteIds = (profileUser.favorites || []).filter((id) => /^[a-f\d]{24}$/i.test(id)).reverse();
+      const documents = favoriteIds.length ? await Recipe.find({ _id: { $in: favoriteIds } }).select("Image Name Filters Reviews").lean() : [];
+      const byId = new Map(documents.map((doc) => [String(doc._id), doc]));
+      const favorites = favoriteIds.map((id) => byId.get(id)).filter(Boolean).map((recipe) => ({
+        id: String(recipe._id),
+        image: recipe.Image,
+        name: recipe.Name,
+        filters: normalizeRecipeFilters(recipe.Filters),
+        ...ratingSummary(recipe.Reviews)
+      }));
+      const myRecipeDocuments = await Recipe.find({
+        createdBy: profileUser._id
+      }).select("Image Name Filters Reviews").lean();
+      const myRecipes = myRecipeDocuments.map((recipe) => ({
+        id: String(recipe._id),
+        image: recipe.Image,
+        name: recipe.Name,
+        filters: normalizeRecipeFilters(recipe.Filters),
+        ...ratingSummary(recipe.Reviews)
+      }));
+      return res.json({
+        profile: {
+          id: String(profileUser._id),
+          username: profileUser.username,
+          bio: profileUser.bio || "",
+          memberSince: profileUser._id.getTimestamp().toISOString(),
+          isOwn: Boolean(
+            viewer && String(viewer._id) === String(profileUser._id)
+          ),
+          favorites,
+          myRecipes
+        }
+      });
+    } catch (error) {
+      console.error("Profile query failed:", error.name);
+      return res.status(503).json({
+        error: "Unable to load this profile. Please try again."
+      });
+    }
+  });
+  app.get("/api/profiles/:id/reviews", async (req, res) => {
+    if (!/^[a-f\d]{24}$/i.test(req.params.id)) {
+      return res.status(400).json({ error: "Invalid profile ID." });
+    }
+    const requested = Number(req.query.page);
+    const page = Number.isInteger(requested) && requested > 0 ? requested : 1;
+    try {
+      const profileUser = await User.findById(req.params.id);
+      if (!profileUser) {
+        return res.status(404).json({ error: "Profile not found." });
+      }
+      const documents = await Recipe.find({ "Reviews.userId": profileUser._id }).select({
+        Name: 1,
+        Image: 1,
+        Reviews: { $elemMatch: { userId: profileUser._id } }
+      }).lean();
+      const all = documents.filter((recipe) => recipe.Reviews?.[0]).map((recipe) => ({
+        recipeId: String(recipe._id),
+        recipeName: recipe.Name,
+        image: recipe.Image,
+        rating: recipe.Reviews[0].rating,
+        note: recipe.Reviews[0].note || "",
+        createdAt: recipe.Reviews[0].createdAt
+      })).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+      const pageCount = Math.max(
+        1,
+        Math.ceil(all.length / PROFILE_REVIEWS_PAGE_SIZE)
+      );
+      const current = Math.min(page, pageCount);
+      return res.json({
+        reviews: all.slice(
+          (current - 1) * PROFILE_REVIEWS_PAGE_SIZE,
+          current * PROFILE_REVIEWS_PAGE_SIZE
+        ),
+        total: all.length,
+        page: current,
+        pageCount
+      });
+    } catch (error) {
+      console.error("Profile reviews query failed:", error.name);
+      return res.status(503).json({
+        error: "Unable to load these reviews. Please try again."
+      });
+    }
+  });
+  app.put("/api/profile", async (req, res) => {
+    const user = await getAuthenticatedUser(req);
+    if (!user) return res.status(401).json({ error: "Please log in." });
+    const { bio } = req.body || {};
+    if (typeof bio !== "string" || bio.trim().length > PROFILE_BIO_MAX) {
+      return res.status(400).json({
+        error: `Description must be text with at most ${PROFILE_BIO_MAX} characters.`
+      });
+    }
+    user.bio = bio.trim();
+    await user.save();
+    return res.json({
+      profile: { id: String(user._id), username: user.username, bio: user.bio }
     });
   });
   registerGoogleAuth(app, {

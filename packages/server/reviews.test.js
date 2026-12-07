@@ -273,6 +273,7 @@ test('save, retrieve, update, average, identity protection and missing reviewers
   assert.equal(payload.averageRating, 5);
   assert.equal(payload.reviews[0].note, 'Great pasta!');
   assert.equal(payload.reviews[0].username, 'First Cook');
+  assert.equal(payload.reviews[0].userId, firstId);
   assert.equal(payload.reviews[0].isOwn, true);
   assert.deepEqual(api.state.population, {
     path: 'Reviews.userId',
@@ -310,6 +311,7 @@ test('save, retrieve, update, average, identity protection and missing reviewers
   assert.ok(
     payload.reviews.some((review) => review.username === 'Deleted user')
   );
+  assert.ok(payload.reviews.some((review) => review.userId === null));
   assert.equal(payload.averageRating, 3.5);
 });
 
