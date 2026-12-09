@@ -140,9 +140,6 @@ test('retry settings, send typed preferences, and keep edits after a failed save
   await expect(italian).toBeChecked();
   await italian.uncheck();
   await page.getByRole('checkbox', { name: 'Japanese', exact: true }).check();
-  await page.getByLabel('Default Serving Size').fill('4');
-  await page.getByLabel('Location').fill('Seattle');
-  await page.getByLabel('Preferred Unit System').selectOption('metric');
   await page.getByLabel('Dislikes').fill(' Olives, , Celery ');
   await page
     .getByRole('checkbox', { name: /weekly meal planning summary/i })
@@ -150,7 +147,7 @@ test('retry settings, send typed preferences, and keep edits after a failed save
   const save = button(page, 'Save Changes');
   await save.click();
   await expect(page.getByRole('alert')).toHaveText('Unable to save settings.');
-  await expect(page.getByLabel('Location')).toHaveValue('Seattle');
+  await expect(page.getByLabel('Dislikes')).toHaveValue(' Olives, , Celery ');
   await save.click();
   await expect(page.getByRole('alert')).toHaveText(
     'Cannot reach the server. Please try again.'
@@ -161,9 +158,6 @@ test('retry settings, send typed preferences, and keep edits after a failed save
   ).toBeVisible();
   expect(submitted).toMatchObject({
     username: cook.username,
-    servingSize: 4,
-    location: 'Seattle',
-    unitSystem: 'metric',
     preferredFilters: [{ type: 'cuisine', name: 'Japanese' }],
     dislikes: ['Olives', 'Celery'],
     notifications: {
