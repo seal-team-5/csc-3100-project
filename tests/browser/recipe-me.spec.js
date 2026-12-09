@@ -33,7 +33,6 @@ test('register, cook a recipe, leave a review, and manage settings', async ({
   await nav('Login');
   await button('Create an account').click();
   await page.getByLabel('Username').fill('Fixture Cook');
-  await page.getByLabel('Phone').fill('555-0100');
   await page.getByLabel('Email', { exact: true }).fill(email);
   await page.getByLabel('Password', { exact: true }).fill(password);
   await button('Create account').click();
