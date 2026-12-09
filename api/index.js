@@ -862,7 +862,35 @@ function recipeInput(body = {}) {
 
 // packages/server/src/services/notificationService.js
 import { Resend } from "resend";
+import nodemailer from "nodemailer";
+var gmailTransport;
+async function sendWithGmail({ to, subject, text }) {
+  gmailTransport ??= nodemailer.createTransport({
+    host: "smtp.gmail.com",
+    port: 465,
+    secure: true,
+    auth: {
+      user: process.env.GMAIL_USER,
+      pass: process.env.GMAIL_APP_PASSWORD
+    }
+  });
+  try {
+    return await gmailTransport.sendMail({
+      from: `RecipeMe <${process.env.GMAIL_USER}>`,
+      to,
+      subject,
+      text
+    });
+  } catch (error) {
+    const failure = new Error("Email provider rejected the request.");
+    failure.name = error.code === "EAUTH" ? "GmailAuthError" : "GmailError";
+    throw failure;
+  }
+}
 async function sendNotificationEmail({ to, subject, text }) {
+  if (process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD) {
+    return sendWithGmail({ to, subject, text });
+  }
   if (!process.env.RESEND_API_KEY || !process.env.EMAIL_FROM) {
     throw new Error("Email notifications are not configured.");
   }
