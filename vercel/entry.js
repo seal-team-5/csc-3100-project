@@ -1,9 +1,10 @@
+// Vercel serverless entry point; bundled into api/index.js.
 import mongoose from 'mongoose';
 import MongoStore from 'connect-mongo';
-import connectDB from '../packages/server/database.ts';
-import User from '../packages/server/userSchema.ts';
-import Recipe from '../packages/server/recipeSchema.ts';
-import { createApp } from '../packages/server/app.js';
+import connectDB from '../packages/server/src/db/database.ts';
+import User from '../packages/server/src/models/userSchema.ts';
+import Recipe from '../packages/server/src/models/recipeSchema.ts';
+import { createApp } from '../packages/server/src/app.js';
 
 let appPromise;
 

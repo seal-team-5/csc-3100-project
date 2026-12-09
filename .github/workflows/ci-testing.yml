@@ -1,3 +1,4 @@
+# GitHub Actions workflow that lints, builds and runs all test suites on push.
 name: CI
 
 on:

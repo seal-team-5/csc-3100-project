@@ -1,3 +1,4 @@
+// Page that shows the combined grocery list for chosen recipes.
 import { useEffect, useMemo, useState } from 'react';
 import {
   EmptyState,

@@ -1,3 +1,4 @@
+// Page listing the developers with links to buy them a coffee.
 import './Coffee.css';
 
 // Venmo usernames without the @. add jacobs account here!.

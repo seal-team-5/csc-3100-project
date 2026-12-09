@@ -1,3 +1,4 @@
+// Hook that reports whether the current visitor is signed in.
 import { useEffect, useState } from 'react';
 
 /** null = still checking, true = signed in, false = guest. */

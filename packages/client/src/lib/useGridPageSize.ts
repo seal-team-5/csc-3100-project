@@ -1,3 +1,4 @@
+// Hook that works out how many grid items fit on one page.
 import { useLayoutEffect, useState } from 'react';
 
 const clamp = (value: number, min: number, max: number) =>

@@ -1,3 +1,4 @@
+// Home page; renders the recipe finder.
 import { useEffect, useState } from 'react';
 import RecipeFinder from './RecipeFinder';
 

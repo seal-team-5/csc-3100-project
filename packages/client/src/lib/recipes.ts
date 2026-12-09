@@ -1,3 +1,4 @@
+// Recipe types and helpers for filtering and matching recipes.
 import { PREGNANCY_FILTER } from '../../../shared/recipeFilters.ts';
 
 export type RecipeFilter = { name: string; type: string };

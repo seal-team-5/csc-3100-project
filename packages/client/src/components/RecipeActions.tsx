@@ -1,3 +1,4 @@
+// Favorite and cooking-progress buttons shown on a recipe.
 import { LOGIN_REQUIRED } from '../lib/auth';
 import { useState } from 'react';
 import type { RecipeProgress } from '../lib/recipes';

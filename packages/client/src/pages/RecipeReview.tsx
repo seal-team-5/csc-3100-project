@@ -1,3 +1,4 @@
+// Review form and review list shown inside the recipe dialog.
 import { LOGIN_REQUIRED } from '../lib/auth';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent } from 'react';

@@ -1,3 +1,4 @@
+// Public profile page with favorites, reviews and an editable bio.
 /*
 Profile page at /profile/:id. Anyone can view a profile (display name,
 description, member-since date and favorite recipes). Only the owner can edit

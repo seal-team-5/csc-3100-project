@@ -121,7 +121,7 @@ Reload the page to pick up later database changes.
 For an empty database, the optional command below imports real recipes from TheMealDB into the configured database. It writes recipe records, so run it only when you intend to populate that database:
 
 ```bash
-npx tsx packages/server/seed.ts
+npx tsx packages/server/scripts/seed.ts
 ```
 
 ---
@@ -244,6 +244,15 @@ The description is plain text of at most 500 characters. An empty string clears 
 
 ---
 
+## Sending Email (Sign-up and Password Reset)
+
+Sign-up confirmation and password change links are sent by email. The server picks the provider from its environment variables:
+
+- **Gmail (simplest):** set `GMAIL_USER` to a dedicated Gmail address and `GMAIL_APP_PASSWORD` to a 16-character [App Password](https://myaccount.google.com/apppasswords) (requires 2-Step Verification). Mail is sent through `smtp.gmail.com` and can reach any recipient.
+- **Resend:** set `RESEND_API_KEY` and `EMAIL_FROM`. The test sender `onboarding@resend.dev` only delivers to the email address of the Resend account owner, so verify your own domain in Resend to email other people.
+
+If both are set, Gmail is used. Add the variables in Vercel under Settings > Environment Variables (Production) and redeploy for them to take effect. Never commit these values.
+
 ## Deployment (Vercel)
 
 The frontend is served as static files from `packages/client/dist`, and the Express API runs as a single Vercel serverless function (`api/index.js`) that Vercel reaches through the `/api/*` rewrite in `vercel.json`.
@@ -294,7 +303,7 @@ The recipe stores only the resulting `https://` image URL in its Image field, so
 
 Run `npm install` and `npm --prefix packages/client install` to install dependencies.
 
-The Content-Security-Policy in `packages/server/serverSetup.js` allows `blob:` images (for the local preview) and connections to `vercel.com` and `*.vercel-storage.com` (for the upload itself).
+The Content-Security-Policy in `packages/server/src/config/serverSetup.js` allows `blob:` images (for the local preview) and connections to `vercel.com` and `*.vercel-storage.com` (for the upload itself).
 
 Do not use the Vercel OIDC token for this: `handleUpload` requires a read-write token.
 

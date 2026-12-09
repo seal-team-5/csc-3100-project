@@ -1,3 +1,4 @@
+// Recipe detail dialog with ingredients, steps, actions and reviews.
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useLoggedIn } from '../lib/useLoggedIn';

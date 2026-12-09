@@ -1,3 +1,4 @@
+// Vite config: React plugin, coverage instrumentation and API proxy.
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import istanbul from 'vite-plugin-istanbul';

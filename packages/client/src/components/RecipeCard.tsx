@@ -1,3 +1,4 @@
+// Recipe card and image component used in recipe grids.
 import { useState } from 'react';
 import type { RecipeSummary } from '../lib/recipes';
 

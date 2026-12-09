@@ -1,3 +1,4 @@
+// Catches rendering errors so one broken page does not blank the app.
 /*
 Catches unexpected rendering errors so one broken page shows a friendly
 message instead of a blank screen. The navbar stays usable, and the boundary

@@ -1,3 +1,4 @@
+// Page that finishes sign-up after the user opens the email link.
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';

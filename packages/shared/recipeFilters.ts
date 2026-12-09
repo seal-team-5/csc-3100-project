@@ -1,3 +1,4 @@
+// Recipe filter categories and helpers shared by client and server.
 export type RecipeFilter = { name: string; type: string };
 
 // Labels come from the database. Diet labels and "no risk" results are partly
