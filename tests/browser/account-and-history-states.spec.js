@@ -55,11 +55,11 @@ test('surface login and logout errors, then update the home and navigation sessi
   const error = page.getByRole('alert');
   await expect(error).toHaveText('Google sign-in was cancelled.');
   await expect(loginLink).toHaveAttribute('aria-current', 'page');
-  await button(page, 'Create account').click();
+  await button(page, 'Create an account').click();
   await expect(
     page.getByRole('heading', { name: 'Create an account' })
   ).toBeVisible();
-  await button(page, 'Back to sign in').click();
+  await button(page, 'Sign in').click();
   await expect(page.getByLabel('Username')).toHaveCount(0);
 
   await page.getByLabel('Email', { exact: true }).fill(cook.email);
@@ -74,7 +74,14 @@ test('surface login and logout errors, then update the home and navigation sessi
     page.getByRole('heading', { name: 'Hello, Fixture Cook!' })
   ).toBeVisible();
   await expect(loginLink).toHaveCount(0);
-  const signOut = button(page, 'Sign out');
+  // Signing out now happens from the Settings page.
+  await page.route('**/api/settings', (route) =>
+    route.fulfill({
+      json: { ...cook, settings: { preferredFilters: [] } },
+    })
+  );
+  await navigation.getByRole('link', { name: 'Settings', exact: true }).click();
+  const signOut = button(page, 'Sign Out');
   await signOut.click();
   await expect(error).toHaveText('Unable to sign out. Please try again.');
   await expect(signOut).toBeVisible();
@@ -324,10 +331,26 @@ test('retry history and edit your own review after retrying a failed load and sa
   const lastRecipe = page.getByRole('button', {
     name: /directions for Previous recipe 9$/,
   });
+  const firstRecipe = page.getByRole('button', {
+    name: /directions for Previous recipe 0$/,
+  });
+  // Ten suggestions split into two pages of six.
+  const pages = page.getByRole('navigation', {
+    name: 'Generated recipe pages',
+  });
+  await expect(firstRecipe).toBeVisible();
   await expect(lastRecipe).toHaveCount(0);
-  await button(page, 'Show all recipe suggestions').click();
+  await expect(button(pages, 'Previous')).toBeDisabled();
+  await button(pages, 'Next').click();
   await expect(lastRecipe).toBeVisible();
-  await button(page, 'Show fewer recipes').click();
+  await expect(firstRecipe).toHaveCount(0);
+  await expect(button(pages, 'Next')).toBeDisabled();
+  await expect(pages.getByRole('button', { name: 'Page 2' })).toHaveAttribute(
+    'aria-current',
+    'page'
+  );
+  await button(pages, 'Page 1').click();
+  await expect(firstRecipe).toBeVisible();
   await expect(lastRecipe).toHaveCount(0);
 
   await button(page, 'Review recipe').click();
@@ -374,11 +397,14 @@ test('guide guests from protected screens back to sign in', async ({
       'Log in to see the recipes you have completed and generated.'
     )
   ).toBeVisible();
-  await navigation
-    .getByRole('link', { name: 'Favorites', exact: true })
-    .click();
+  // Favorites moved to the profile page; guests see no Profile link, and the
+  // old /favorites address asks them to log in.
   await expect(
-    main.getByText('Log in to see the recipes you have saved.')
+    navigation.getByRole('link', { name: 'Profile', exact: true })
+  ).toHaveCount(0);
+  await page.goto('/favorites');
+  await expect(
+    main.getByText('Log in to see your profile and favorite recipes.')
   ).toBeVisible();
   await main.getByRole('link', { name: /log in/i }).click();
   await expect(

@@ -31,7 +31,7 @@ test('register, cook a recipe, leave a review, and manage settings', async ({
   await page.goto('/grocery-list');
   await expect(page.getByText(groceryPrompt)).toBeVisible();
   await nav('Login');
-  await button('Create account').click();
+  await button('Create an account').click();
   await page.getByLabel('Username').fill('Fixture Cook');
   await page.getByLabel('Phone').fill('555-0100');
   await page.getByLabel('Email', { exact: true }).fill(email);
@@ -61,9 +61,16 @@ test('register, cook a recipe, leave a review, and manage settings', async ({
   await expect(status).toBeEnabled();
   await expect(status).toHaveValue('in-progress');
   await button('Close recipe').click();
-  await nav('Favorites');
-  await expect(heading('Favorite Recipes')).toBeVisible();
-  await expect(recipeButton(recipeName)).toBeVisible();
+  // Favorites now live on the profile page.
+  await nav('Profile');
+  await expect(heading('Fixture Cook')).toBeVisible();
+  await expect(
+    page
+      .getByRole('region', { name: /Your favorite recipes/ })
+      .getByRole('button', {
+        name: 'View ingredients and directions for ' + recipeName,
+      })
+  ).toBeVisible();
 
   await nav('Grocery List');
   await expect(heading(recipeName)).toBeVisible();
@@ -103,6 +110,14 @@ test('register, cook a recipe, leave a review, and manage settings', async ({
   await page.getByLabel('Recipe name').fill(newRecipe);
   await page.getByLabel('Ingredients', { exact: true }).fill('2 oranges');
   await page.getByLabel('Directions', { exact: true }).fill('Slice and serve.');
+  // At least one preference filter is required.
+  await button('Save recipe').click();
+  await expect(dialog.getByRole('alert')).toHaveText(
+    'Choose at least one preference filter.'
+  );
+  await dialog.getByText('Preference filters (required)').click();
+  // Japanese, so parallel runs never add another Italian suggestion.
+  await dialog.getByRole('checkbox', { name: 'Japanese', exact: true }).check();
   await button('Save recipe').click();
   await expect(dialog.getByRole('heading', { name: newRecipe })).toBeVisible();
   await button('Close recipe').click();

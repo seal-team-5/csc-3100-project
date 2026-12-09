@@ -134,10 +134,16 @@ test('explain closest matches, retry details and reroll after a history failure'
   await expect(dialog.getByText('Cook and serve.')).toBeVisible();
 
   const close = button(dialog, 'Close recipe');
-  const favorite = button(dialog, 'Favorite');
+  // Guests get a log-in link instead of the Favorite and Status controls, so
+  // it is the last stop in the dialog's focus loop.
+  await expect(button(dialog, 'Favorite')).toHaveCount(0);
+  await expect(
+    dialog.getByText(/to favorite recipes, track your/)
+  ).toBeVisible();
+  const logIn = dialog.getByRole('link', { name: 'Log in', exact: true });
   await close.focus();
   await page.keyboard.press('Shift+Tab');
-  await expect(favorite).toBeFocused();
+  await expect(logIn).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(close).toBeFocused();
   await page.keyboard.press('Escape');
@@ -181,10 +187,42 @@ test('validate recipe drafts, preserve edits after rejection, and cancel', async
   expect(submitted).toBeUndefined();
 
   await dialog.getByLabel('Recipe name').fill('Tomato Salad');
-  await dialog
-    .getByLabel('Image URL (optional)')
-    .fill('https://example.test/salad.png');
-  await dialog.getByText('Preference filters (optional)').click();
+
+  // Photos are checked in the browser before anything is uploaded.
+  const photo = dialog.getByLabel('Photo (optional)');
+  const alert = dialog.getByRole('alert');
+  await photo.setInputFiles({
+    name: 'notes.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('not an image'),
+  });
+  await expect(alert).toHaveText('Choose a JPEG, PNG, WebP or GIF image.');
+  await photo.setInputFiles({
+    name: 'huge.png',
+    mimeType: 'image/png',
+    buffer: Buffer.alloc(5 * 1024 * 1024 + 1),
+  });
+  await expect(alert).toHaveText(
+    'That image is larger than 5 MB. Choose a smaller one.'
+  );
+  await photo.setInputFiles({
+    name: 'salad.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from('small fake png'),
+  });
+  await expect(alert).toHaveCount(0);
+  const preview = dialog.getByRole('img', {
+    name: 'Preview of the selected recipe photo',
+  });
+  await expect(preview).toBeVisible();
+  await button(dialog, 'Remove photo').click();
+  await expect(preview).toHaveCount(0);
+
+  // At least one preference filter is required.
+  await button(dialog, 'Save recipe').click();
+  await expect(alert).toHaveText('Choose at least one preference filter.');
+  expect(submitted).toBeUndefined();
+  await dialog.getByText('Preference filters (required)').click();
   const italian = dialog.getByRole('checkbox', {
     name: 'Italian',
     exact: true,
@@ -196,7 +234,7 @@ test('validate recipe drafts, preserve edits after rejection, and cancel', async
   await expect(dialog.getByRole('alert')).toHaveText('Recipe draft rejected.');
   expect(submitted).toEqual({
     name: 'Tomato Salad',
-    image: 'https://example.test/salad.png',
+    image: '',
     ingredients: ['1 tomato', '2 carrots'],
     instructions: ['Slice.', 'Serve.'],
     filters: [{ type: 'cuisine', name: 'Japanese' }],
@@ -211,13 +249,37 @@ test('recover favorites, remove a favorite and handle failed progress updates', 
   page,
 }) => {
   await summaries(page, [pasta]);
-  await page.route('**/api/user', (route) =>
-    route.fulfill({ json: { user: { favorites: [pasta.id] } } })
+  // Favorites now live on the signed-in user's profile page.
+  await page.route('**/api/auth/me', (route) =>
+    route.fulfill({
+      json: { user: { id: 'cook', username: 'Fixture Cook' } },
+    })
+  );
+  await page.route('**/api/profiles/cook', (route) =>
+    route.fulfill({
+      json: {
+        profile: {
+          id: 'cook',
+          username: 'Fixture Cook',
+          bio: '',
+          memberSince: '2026-01-15T12:00:00.000Z',
+          isOwn: true,
+          favorites: [pasta],
+          myRecipes: [],
+        },
+      },
+    })
   );
   await page.route(
-    '**/api/user',
+    '**/api/profiles/cook',
     (route) => route.fulfill({ status: 503, json: {} }),
     { times: 1 }
+  );
+  await page.route('**/api/profiles/cook/reviews*', (route) =>
+    route.fulfill({ json: { reviews: [], total: 0, page: 1, pageCount: 1 } })
+  );
+  await page.route('**/api/user', (route) =>
+    route.fulfill({ json: { user: { favorites: [pasta.id] } } })
   );
   await page.route('**/api/recipes/pasta', (route) =>
     route.fulfill({ json: { recipe: detail(pasta) } })
@@ -249,12 +311,17 @@ test('recover favorites, remove a favorite and handle failed progress updates', 
     (route) => route.fulfill({ status: 401, json: {} }),
     { times: 1 }
   );
+  // The old /favorites address redirects to your own profile.
   await page.goto('/favorites');
+  await expect(page).toHaveURL(/\/profile\/cook$/);
   await expect(page.getByRole('alert')).toContainText(
-    'Could not load your favorite recipes.'
+    'Could not load this profile.'
   );
   await button(page, 'Try again').click();
-  await card(page, pasta).click();
+  await card(
+    page.getByRole('region', { name: /Your favorite recipes/ }),
+    pasta
+  ).click();
 
   const dialog = page.getByRole('dialog');
   const progress = dialog.getByRole('combobox', { name: /Status/ });
