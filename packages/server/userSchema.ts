@@ -24,6 +24,8 @@ export type User = {
   email: string;
   googleId?: string; /* set for accounts that signed in with Google */
   password?: string; /* bcrypt hash; never a plaintext password. Absent for Google-only accounts. */
+  passwordResetHash?: string;
+  passwordResetExpires?: Date;
   favorites: string[]; /* array of recipe IDs */
   bio: string;
   recipeProgress: RecipeProgress[];
@@ -68,6 +70,8 @@ const userSchema = new Schema<User>(
       match: /^\$2[ab]\$12\$[./A-Za-z0-9]{53}$/,
     },
 
+    passwordResetHash: { type: String, select: false },
+    passwordResetExpires: { type: Date, select: false },
     favorites: { type: [String], default: [] },
     bio: { type: String, default: '', trim: true, maxlength: 500 },
     settings: {
