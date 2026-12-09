@@ -22,6 +22,7 @@ export type SavedFilter = {
 export type User = {
   username: string;
   email: string;
+  emailVerified?: boolean;
   googleId?: string; /* set for accounts that signed in with Google */
   password?: string; /* bcrypt hash; never a plaintext password. Absent for Google-only accounts. */
   passwordResetHash?: string;
@@ -57,6 +58,7 @@ const userSchema = new Schema<User>(
       unique: true,
       maxlength: 254,
     },
+    emailVerified: { type: Boolean, default: false },
     // Set for accounts that signed in with Google.
     googleId: { type: String, unique: true, sparse: true },
     password: {

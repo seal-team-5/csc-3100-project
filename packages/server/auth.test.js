@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { createHmac } from 'node:crypto';
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -101,6 +102,24 @@ const registration = {
   password,
 };
 
+function emailToken(email) {
+  return new URL(email.text.match(/https?:\/\/[^\s]+/)[0]).hash.slice(
+    '#token='.length
+  );
+}
+
+async function registerAndVerify(request, emails) {
+  const response = await request('/api/auth/register', {
+    method: 'POST',
+    body: registration,
+  });
+  assert.equal(response.status, 202);
+  return request('/api/auth/verify-email', {
+    method: 'POST',
+    body: { token: emailToken(emails.at(-1)), password },
+  });
+}
+
 test('bcrypt hashes and verifies, with byte-aware password limits', async () => {
   const hash = await hashPassword(password);
   assert.notEqual(hash, password);
@@ -124,7 +143,7 @@ test('bcrypt hashes and verifies, with byte-aware password limits', async () => 
 });
 
 test('registration, login, session rotation, current user, and logout', async (t) => {
-  const { request, records } = await fixture(t);
+  const { request, records, emails } = await fixture(t);
   assert.equal((await request('/')).status, 200);
   assert.equal((await request('/login')).status, 200);
   assert.equal((await request('/grocery-list')).status, 200);
@@ -136,15 +155,40 @@ test('registration, login, session rotation, current user, and logout', async (t
     method: 'POST',
     body: registration,
   });
-  assert.equal(registered.status, 201);
-  assert.equal('password' in (await registered.json()).user, false);
+  assert.equal(registered.status, 202);
+  assert.equal(records.length, 0);
+  assert.equal(
+    (
+      await request('/api/auth/login', {
+        method: 'POST',
+        body: { email: registration.email, password },
+      })
+    ).status,
+    401
+  );
+  const token = emailToken(emails[0]);
+  const verified = await request('/api/auth/verify-email', {
+    method: 'POST',
+    body: { token, password },
+  });
+  assert.equal(verified.status, 201);
+  assert.equal('password' in (await verified.clone().json()).user, false);
+  assert.equal(
+    (
+      await request('/api/auth/me', {
+        cookie: verified.headers.get('set-cookie').split(';')[0],
+      })
+    ).status,
+    200
+  );
   assert.equal(records[0].email, 'cook@example.com');
+  assert.equal(records[0].emailVerified, true);
   assert.equal(await bcrypt.compare(password, records[0].password), true);
   assert.equal(
     (
-      await request('/api/auth/register', {
+      await request('/api/auth/verify-email', {
         method: 'POST',
-        body: registration,
+        body: { token, password },
       })
     ).status,
     409
@@ -184,8 +228,8 @@ test('registration, login, session rotation, current user, and logout', async (t
 });
 
 test('invalid credentials use the same error and repeated failures are limited', async (t) => {
-  const { request } = await fixture(t);
-  await request('/api/auth/register', { method: 'POST', body: registration });
+  const { request, emails } = await fixture(t);
+  await registerAndVerify(request, emails);
   const wrong = await request('/api/auth/login', {
     method: 'POST',
     body: { email: registration.email, password: 'incorrect' },
@@ -226,12 +270,12 @@ test('rejects cross-origin writes, bad registration, and malformed JSON', async 
     ).status,
     403
   );
-  for (const invalid of ['short', 'x'.repeat(73), '🙂'.repeat(19)]) {
+  for (const invalid of ['', 'not-an-email', 'x'.repeat(255)]) {
     assert.equal(
       (
         await request('/api/auth/register', {
           method: 'POST',
-          body: { ...registration, password: invalid },
+          body: { ...registration, email: invalid },
         })
       ).status,
       400
@@ -251,11 +295,8 @@ test('rejects cross-origin writes, bad registration, and malformed JSON', async 
 
 // The preview URL and Origin must match exactly; localhost and 127.0.0.1 differ.
 test('accepts the configured preview origin and rejects a different host alias', async (t) => {
-  const { request } = await fixture(t, 'http://127.0.0.1:5173');
-  const accepted = await request('/api/auth/register', {
-    method: 'POST',
-    body: registration,
-  });
+  const { request, emails } = await fixture(t, 'http://127.0.0.1:5173');
+  const accepted = await registerAndVerify(request, emails);
   assert.equal(accepted.status, 201);
   const rejected = await request('/api/auth/login', {
     method: 'POST',
@@ -270,12 +311,38 @@ test('accepts the configured preview origin and rejects a different host alias',
   assert.equal(login.status, 200);
 });
 
+test('confirmation rejects tampered, expired and invalid-password requests', async (t) => {
+  const { request, records, emails } = await fixture(t);
+  await request('/api/auth/register', { method: 'POST', body: registration });
+  const token = emailToken(emails[0]);
+  const verify = (candidate, pass = password) =>
+    request('/api/auth/verify-email', {
+      method: 'POST',
+      body: { token: candidate, password: pass },
+    });
+  assert.equal((await verify(token + 'x')).status, 400);
+  assert.equal((await verify(token, 'short')).status, 400);
+  const payload = Buffer.from(
+    JSON.stringify({
+      username: 'Test',
+      email: 'cook@example.com',
+      expires: Date.now() - 1000,
+    })
+  ).toString('base64url');
+  const signature = createHmac('sha256', secret)
+    .update(`signup:${payload}`)
+    .digest('base64url');
+  assert.equal((await verify(`${payload}.${signature}`)).status, 400);
+  assert.equal(records.length, 0);
+});
+
 test('password changes require a single-use email link', async (t) => {
   const { request, records, emails } = await fixture(t);
   const send = (path, body, cookie) =>
     request(path, { method: 'POST', body, cookie });
   assert.equal((await send('/api/auth/request-password-change')).status, 401);
-  await send('/api/auth/register', registration);
+  await registerAndVerify(request, emails);
+  emails.length = 0;
   const login = await send('/api/auth/login', {
     email: registration.email,
     password,
@@ -409,7 +476,8 @@ test('expired and replaced password change links cannot be used', async (t) => {
   const { request, records, emails } = await fixture(t);
   const send = (path, body, cookie) =>
     request(path, { method: 'POST', body, cookie });
-  await send('/api/auth/register', registration);
+  await registerAndVerify(request, emails);
+  emails.length = 0;
   const login = await send('/api/auth/login', {
     email: registration.email,
     password,
