@@ -16,7 +16,6 @@ export default function Login() {
   const [searchParams] = useSearchParams();
   const [creatingAccount, setCreatingAccount] = useState(false);
   const [username, setUsername] = useState('');
-  const [phone, setPhone] = useState('');
   const [message, setMessage] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -39,9 +38,7 @@ export default function Login() {
           credentials: 'same-origin',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(
-            creatingAccount
-              ? { username, phone, email, password }
-              : { email, password }
+            creatingAccount ? { username, email } : { email, password }
           ),
         }
       );
@@ -53,7 +50,9 @@ export default function Login() {
       setPassword('');
       if (creatingAccount) {
         setCreatingAccount(false);
-        setMessage('Account created. Sign in with your email and password.');
+        setMessage(
+          'Check your email for a link to finish creating your account.'
+        );
         return;
       }
       navigate('/', { replace: true });
@@ -77,43 +76,26 @@ export default function Login() {
         <h1>{creatingAccount ? 'Create an account' : 'Welcome to RecipeMe'}</h1>
         <p>
           {creatingAccount
-            ? 'Join to save favorites and keep track of what you cook.'
+            ? 'Enter your email to receive a link to finish creating your account.'
             : 'Log in to find recipes, build grocery lists, and save your favorites.'}
         </p>
       </div>
       <form onSubmit={handleSubmit} aria-busy={submitting}>
         {creatingAccount && (
-          <>
-            <div className="login-field">
-              <label htmlFor="username">Username</label>
-              <input
-                className="form-control"
-                id="username"
-                name="username"
-                autoComplete="nickname"
-                required
-                maxLength={80}
-                value={username}
-                onChange={(event) => setUsername(event.target.value)}
-                disabled={submitting}
-              />
-            </div>
-            <div className="login-field">
-              <label htmlFor="phone">Phone</label>
-              <input
-                className="form-control"
-                id="phone"
-                name="phone"
-                type="tel"
-                autoComplete="tel"
-                required
-                maxLength={40}
-                value={phone}
-                onChange={(event) => setPhone(event.target.value)}
-                disabled={submitting}
-              />
-            </div>
-          </>
+          <div className="login-field">
+            <label htmlFor="username">Username</label>
+            <input
+              className="form-control"
+              id="username"
+              name="username"
+              autoComplete="nickname"
+              required
+              maxLength={80}
+              value={username}
+              onChange={(event) => setUsername(event.target.value)}
+              disabled={submitting}
+            />
+          </div>
         )}
         <div className="login-field">
           <label htmlFor="email">Email</label>
@@ -130,26 +112,24 @@ export default function Login() {
             disabled={submitting}
           />
         </div>
-        <div className="login-field">
-          <label htmlFor="password">Password</label>
-          <input
-            className="form-control"
-            id="password"
-            name="password"
-            title="Password"
-            type="password"
-            autoComplete={creatingAccount ? 'new-password' : 'current-password'}
-            required
-            minLength={creatingAccount ? 8 : undefined}
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            disabled={submitting}
-            aria-describedby={error ? 'login-error' : undefined}
-          />
-          {creatingAccount && (
-            <small>Use at least 8 characters for your password.</small>
-          )}
-        </div>
+        {!creatingAccount && (
+          <div className="login-field">
+            <label htmlFor="password">Password</label>
+            <input
+              className="form-control"
+              id="password"
+              name="password"
+              title="Password"
+              type="password"
+              autoComplete="current-password"
+              required
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              disabled={submitting}
+              aria-describedby={error ? 'login-error' : undefined}
+            />
+          </div>
+        )}
         {message && (
           <p className="login-message" role="status">
             {message}

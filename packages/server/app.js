@@ -1,3 +1,4 @@
+import { registerSignup } from './signup.js';
 import { registerChangePassword } from './changePassword.js';
 import { recipeInput } from './recipeInput.js';
 import { sendNotificationEmail } from './notificationService.js';
@@ -7,7 +8,7 @@ import {
   normalizeRecipeFilters,
   PREGNANCY_FILTER,
 } from '../shared/recipeFilters.ts';
-import { hashPassword, validPassword, BCRYPT_ROUNDS } from './password.js';
+import { BCRYPT_ROUNDS } from './password.js';
 import { registerGoogleAuth } from './googleAuth.js';
 import {
   configureServer,
@@ -467,43 +468,13 @@ export function createApp(options) {
     return res.json({ recipeProgress: user.recipeProgress });
   });
 
-  // Register: validate input, hash the password, then save the user.
-  app.post('/api/auth/register', registerLimiter, async (req, res) => {
-    const { username, phone, password } = req.body || {};
-    const email = normalizeEmail(req.body?.email);
-
-    if (
-      !validEmail(email) ||
-      !validText(username, 80) ||
-      !validText(phone, 40) ||
-      !validPassword(password)
-    ) {
-      return res.status(400).json({
-        error:
-          'Provide a username, email, phone, and a password with at least 8 characters',
-      });
-    }
-
-    try {
-      const passwordHash = await hashPassword(password);
-
-      const user = await User.create({
-        username: username.trim(),
-        email,
-        phone: phone.trim(),
-        password: passwordHash,
-      });
-
-      return res.status(201).json({ user: publicUser(user) });
-    } catch (error) {
-      if (error.code === 11000) {
-        return res
-          .status(409)
-          .json({ error: 'Unable to register with those details.' });
-      }
-
-      throw error;
-    }
+  registerSignup(app, {
+    User,
+    sendEmail,
+    appOrigin: options.appOrigin,
+    sessionSecret: options.sessionSecret,
+    registerLimiter,
+    loginLimiter,
   });
 
   // Find the user and compare the entered password with the hash.
@@ -787,19 +758,19 @@ export function createApp(options) {
           ...ratingSummary(recipe.Reviews),
         }));
 
-        const myRecipeDocuments = await Recipe.find({
-          createdBy: profileUser._id,
-        })
-          .select('Image Name Filters Reviews')
-          .lean();
-        
-        const myRecipes = myRecipeDocuments.map((recipe) => ({
-          id: String(recipe._id),
-          image: recipe.Image,
-          name: recipe.Name,
-          filters: normalizeRecipeFilters(recipe.Filters),
-          ...ratingSummary(recipe.Reviews),
-        }));
+      const myRecipeDocuments = await Recipe.find({
+        createdBy: profileUser._id,
+      })
+        .select('Image Name Filters Reviews')
+        .lean();
+
+      const myRecipes = myRecipeDocuments.map((recipe) => ({
+        id: String(recipe._id),
+        image: recipe.Image,
+        name: recipe.Name,
+        filters: normalizeRecipeFilters(recipe.Filters),
+        ...ratingSummary(recipe.Reviews),
+      }));
 
       return res.json({
         profile: {

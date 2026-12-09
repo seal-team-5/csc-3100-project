@@ -195,6 +195,7 @@ export function registerGoogleAuth(
           username: (name || email.split('@')[0]).slice(0, 80),
           email,
           googleId: claims.sub,
+          emailVerified: true,
         });
       }
 

@@ -10,6 +10,7 @@ import Home from './pages/Home';
 import History from './pages/History';
 import GroceryList from './pages/GroceryList';
 import Login from './pages/Login';
+import VerifyEmail from './pages/VerifyEmail';
 import ResetPassword from './pages/ResetPassword';
 import Profile, { ProfileRedirect } from './pages/Profile';
 import Settings from './pages/Settings';
@@ -88,6 +89,8 @@ const router = createBrowserRouter([
       { path: '/settings', element: <Settings /> },
       { path: '/coffee', element: <Coffee /> },
       { path: '/login', element: <Login /> },
+      { path: '/verify-email', element: <VerifyEmail /> },
+
       { path: '/reset-password', element: <ResetPassword /> },
       { path: '*', element: <NotFound /> },
     ],

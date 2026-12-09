@@ -98,6 +98,7 @@ export function finishServer(app, { clientDirectory = publicDirectory } = {}) {
     [
       '/',
       '/login',
+      '/verify-email',
       '/reset-password',
       '/grocery-list',
       '/history',
