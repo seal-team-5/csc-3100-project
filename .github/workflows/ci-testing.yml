@@ -13,6 +13,16 @@ concurrency:
 jobs:
   test-and-build:
     runs-on: ubuntu-latest
+    services:
+      mongodb:
+        image: mongo:8.0
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ ping: 1 })'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 12
     steps:
       - uses: actions/checkout@v4
 
@@ -53,3 +63,22 @@ jobs:
 
       - name: Build client
         run: npm run build
+
+      - name: Build backend
+        run: npm run build:api
+
+      - name: MongoDB integration tests
+        env:
+          MONGO_URI: mongodb://127.0.0.1:27017/recipeme_ci
+        run: |
+          node --input-type=module -e '
+            import mongoose from "mongoose";
+            await mongoose.connect(process.env.MONGO_URI);
+            await mongoose.connection.collection("recipes").insertOne({
+              Name: "CI Tomato Pasta", Image: "/design/recipe-placeholder.svg",
+              Ingredients: ["pasta", "tomato"], Instructions: ["Cook pasta", "Add tomato"], Filters: []
+            });
+            await mongoose.disconnect();
+          '
+          npm run test:recipes
+          npm run test:reviews:db
