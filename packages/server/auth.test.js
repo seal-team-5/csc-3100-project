@@ -428,8 +428,8 @@ test('hashPassword refuses passwords that are too short, too long or not strings
 });
 
 test('current user returns 401 once the signed-in account has been deleted', async (t) => {
-  const { request, records } = await fixture(t);
-  await request('/api/auth/register', { method: 'POST', body: registration });
+  const { request, records, emails } = await fixture(t);
+  await registerAndVerify(request, emails);
   const login = await request('/api/auth/login', {
     method: 'POST',
     body: { email: registration.email, password },

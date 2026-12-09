@@ -1,3 +1,5 @@
+import UserModel from '../userSchema.ts';
+import { hashPassword } from '../password.js';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { execFile } from 'node:child_process';
@@ -95,12 +97,13 @@ test('server entry point starts its Mongo-backed API and issues secure sessions'
     email: 'startup@example.test',
     password: 'startup-test-password',
   };
-  const register = await fetch(base + '/api/auth/register', {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(body),
+  await UserModel.create({
+    username: body.username,
+    phone: body.phone,
+    email: body.email,
+    password: await hashPassword(body.password),
+    emailVerified: true,
   });
-  assert.equal(register.status, 201);
   const login = await fetch(base + '/api/auth/login', {
     method: 'POST',
     headers,
