@@ -25,6 +25,7 @@ test('recipe input rejects malformed content and strips client-controlled IDs an
     { ...valid, instructions: Array(31).fill('step') },
     { ...valid, image: 'javascript:alert(1)' },
     { ...valid, image: 'http://example.com/image.jpg' },
+    { ...valid, filters: [] },
     { ...valid, filters: [null] },
   ]) {
     assert.ok(recipeInput(body || {}).error);
@@ -106,6 +107,10 @@ test('recipe creation requires authentication, validates input, persists the rec
   assert.equal(
     (await request('/api/recipes', { ...valid, ingredients: [] }, cookie))
       .status,
+    400
+  );
+  assert.equal(
+    (await request('/api/recipes', { ...valid, filters: [] }, cookie)).status,
     400
   );
   assert.equal(records.length, 0);

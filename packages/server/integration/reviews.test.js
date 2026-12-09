@@ -124,6 +124,7 @@ test('MongoDB reviews survive backend restart, update without duplication, and o
         name: 'Created via API ' + suffix,
         ingredients: ['1 tomato'],
         instructions: ['Slice and serve.'],
+        filters: [{ name: 'Italian', type: 'cuisine' }],
       },
     });
     assert.equal(createdResponse.status, 201);

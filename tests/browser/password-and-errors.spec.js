@@ -31,105 +31,133 @@ async function openSettings(page, filterGroups = { cuisine: ['Italian'] }) {
   await page.goto('/settings');
 }
 
-test('change password: validate, show server errors, cancel, and succeed', async ({
+test('change password: request an email link, showing errors and the sending state', async ({
   page,
 }) => {
-  const requests = [];
+  let release;
+  const held = new Promise((resolve) => (release = resolve));
   const responses = [
-    { status: 400, json: { error: 'Current password is incorrect.' } },
     {
-      status: 409,
-      json: { error: 'Your password changed. Please try again.' },
+      status: 503,
+      json: { error: 'Unable to send the email. Please try again.' },
+    },
+    {
+      status: 400,
+      json: {
+        error:
+          'This account uses Google sign-in and does not have a password to change.',
+      },
     },
     { status: 500, json: {} },
-    { json: { message: 'Password changed.' } },
+    { json: { message: 'Check your email for a password change link.' } },
   ];
-  await page.route('**/api/auth/change-password', (route) => {
-    requests.push(route.request().postDataJSON());
+  let sent = 0;
+  await page.route('**/api/auth/request-password-change', async (route) => {
+    sent += 1;
+    expect(route.request().method()).toBe('POST');
+    // Hold the last request so the sending state can be checked.
+    if (responses.length === 1) await held;
     return route.fulfill(responses.shift());
   });
   await openSettings(page);
 
-  const dialog = page.getByRole('dialog', { name: 'Change password' });
-  const current = page.getByLabel('Current password', { exact: true });
-  const next = page.getByLabel('New password', { exact: true });
-  const confirm = page.getByLabel('Confirm new password', { exact: true });
-  const save = button(page, 'Save password');
-  const alert = dialog.getByRole('alert');
+  const alert = page.locator('.change-password').getByRole('alert');
+  const status = page.locator('.change-password').getByRole('status');
 
   await button(page, 'Change password').click();
-  await expect(dialog).toBeVisible();
-
-  // Mismatched passwords are caught before anything is sent.
-  await current.fill('old password 123');
-  await next.fill('new password 123');
-  await confirm.fill('new password 456');
-  await save.click();
-  await expect(alert).toHaveText('New passwords do not match.');
-  expect(requests).toHaveLength(0);
-
-  // Server errors keep the dialog open with the typed values.
-  await confirm.fill('new password 123');
-  await save.click();
-  await expect(alert).toHaveText('Current password is incorrect.');
-  await expect(current).toHaveValue('old password 123');
-  await save.click();
-  await expect(alert).toHaveText('Your password changed. Please try again.');
-  await save.click();
-  await expect(alert).toHaveText('Unable to change password.');
-  expect(requests).toHaveLength(3);
-  expect(requests[0]).toEqual({
-    currentPassword: 'old password 123',
-    newPassword: 'new password 123',
-  });
-
-  // Cancel closes the dialog and clears every field and the error.
-  await button(page, 'Cancel').click();
-  await expect(dialog).toBeHidden();
+  await expect(alert).toHaveText('Unable to send the email. Please try again.');
   await button(page, 'Change password').click();
-  await expect(current).toHaveValue('');
-  await expect(next).toHaveValue('');
-  await expect(confirm).toHaveValue('');
+  await expect(alert).toHaveText(
+    'This account uses Google sign-in and does not have a password to change.'
+  );
+  await button(page, 'Change password').click();
+  await expect(alert).toHaveText('Unable to send the email.');
+
+  // While sending, the button is disabled and the old error is cleared.
+  await button(page, 'Change password').click();
+  await expect(button(page, 'Sending…')).toBeDisabled();
   await expect(alert).toHaveCount(0);
-
-  // Escape also closes it.
-  await page.keyboard.press('Escape');
-  await expect(dialog).toBeHidden();
-
-  await button(page, 'Change password').click();
-  await current.fill('old password 123');
-  await next.fill('brand new password');
-  await confirm.fill('brand new password');
-  await save.click();
-  await expect(dialog).toBeHidden();
-  await expect(
-    page.getByRole('status').filter({ hasText: 'Password changed.' })
-  ).toBeVisible();
-  expect(requests.at(-1)).toEqual({
-    currentPassword: 'old password 123',
-    newPassword: 'brand new password',
-  });
+  release();
+  await expect(status).toHaveText(
+    'Check your email for a password change link.'
+  );
+  await expect(button(page, 'Change password')).toBeEnabled();
+  expect(sent).toBe(4);
 });
 
-test('change password: the browser blocks a new password under 8 characters', async ({
+test('reset password page: validate, show server errors, and succeed', async ({
+  page,
+}) => {
+  const token = 'a'.repeat(64);
+  const requests = [];
+  const responses = [
+    { status: 400, json: { error: 'This link is invalid or expired.' } },
+    { json: { message: 'Password changed. You can now sign in.' } },
+  ];
+  await page.route('**/api/auth/me', (route) =>
+    route.fulfill({ status: 401, json: {} })
+  );
+  await page.route('**/api/auth/reset-password', (route) => {
+    requests.push(route.request().postDataJSON());
+    return route.fulfill(responses.shift());
+  });
+  await page.goto(`/reset-password#token=${token}`);
+
+  await expect(
+    page.getByRole('heading', { name: 'Change password', level: 1 })
+  ).toBeVisible();
+  // The token is removed from the address bar once it has been read.
+  await expect(page).toHaveURL(/\/reset-password$/);
+
+  const password = page.getByLabel('New password', { exact: true });
+  const confirm = page.getByLabel('Confirm password', { exact: true });
+  const save = button(page, 'Save password');
+  const alert = page.getByRole('alert');
+
+  // The browser blocks a password under 8 characters.
+  await password.fill('short');
+  await confirm.fill('short');
+  await save.click();
+  expect(requests).toHaveLength(0);
+
+  // Mismatched passwords are caught before anything is sent.
+  await password.fill('brand new password');
+  await confirm.fill('different password');
+  await save.click();
+  await expect(alert).toHaveText('Passwords do not match.');
+  expect(requests).toHaveLength(0);
+
+  await confirm.fill('brand new password');
+  await save.click();
+  await expect(alert).toHaveText('This link is invalid or expired.');
+  await expect(password).toHaveValue('brand new password');
+
+  await save.click();
+  await expect(page.getByRole('status')).toHaveText(
+    'Password changed. You can now sign in.'
+  );
+  await expect(password).toHaveCount(0);
+  expect(requests).toEqual([
+    { token, newPassword: 'brand new password' },
+    { token, newPassword: 'brand new password' },
+  ]);
+  await page.getByRole('link', { name: 'Go to login' }).click();
+  await expect(page).toHaveURL(/\/login$/);
+});
+
+test('reset password page without a token explains the link is invalid', async ({
   page,
 }) => {
   let sent = 0;
-  await page.route('**/api/auth/change-password', (route) => {
+  await page.route('**/api/auth/reset-password', (route) => {
     sent += 1;
     return route.fulfill({ json: {} });
   });
-  await openSettings(page);
-  await button(page, 'Change password').click();
-  await page
-    .getByLabel('Current password', { exact: true })
-    .fill('old password 123');
-  await page.getByLabel('New password', { exact: true }).fill('short');
-  await page.getByLabel('Confirm new password', { exact: true }).fill('short');
-  await button(page, 'Save password').click();
-  await expect(
-    page.getByRole('dialog', { name: 'Change password' })
-  ).toBeVisible();
+  await page.goto('/reset-password');
+  await expect(page.getByRole('alert')).toHaveText(
+    'This link is invalid. Request a new link in settings.'
+  );
+  await expect(button(page, 'Save password')).toBeDisabled();
   expect(sent).toBe(0);
 });
 

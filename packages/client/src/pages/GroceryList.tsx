@@ -135,8 +135,12 @@ export default function GroceryList() {
   return (
     <section className="home-page">
       <div className="home-intro">
-        <h1>Grocery List</h1>
-        <p>Everything you need for your in-progress recipes.</p>
+        <div className="page-heading">
+          <h1>Grocery List</h1>
+          <p className="page-subtitle">
+            Everything you need for your in-progress recipes.
+          </p>
+        </div>
       </div>
 
       {loading && <LoadingState label="Loading your grocery list…" />}
@@ -193,6 +197,11 @@ export default function GroceryList() {
                   Combined
                 </button>
               </div>
+
+              <p className="section-subtitle">
+                Shop for each recipe separately or combine all your active
+                recipes into one grocery list.
+              </p>
 
               <div className="grocery-progress">
                 <div className="grocery-progress-label">

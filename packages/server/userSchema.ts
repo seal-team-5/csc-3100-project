@@ -24,7 +24,10 @@ export type User = {
   email: string;
   googleId?: string; /* set for accounts that signed in with Google */
   password?: string; /* bcrypt hash; never a plaintext password. Absent for Google-only accounts. */
+  passwordResetHash?: string;
+  passwordResetExpires?: Date;
   favorites: string[]; /* array of recipe IDs */
+  bio: string;
   recipeProgress: RecipeProgress[];
   generatedRecipes: {
     recipeId: mongoose.Types.ObjectId;
@@ -33,13 +36,7 @@ export type User = {
     generatedAt: Date;
   }[];
   settings: {
-    servingSize: number;
-    location: string;
-    unitSystem: 'us' | 'metric';
     preferredFilters: SavedFilter[];
-    dietaryRestrictions: string[];
-    dislikes: string[];
-    allergies: string[];
     notifications: {
       dailySuggestions: boolean;
       groceryItems: boolean;
@@ -73,11 +70,11 @@ const userSchema = new Schema<User>(
       match: /^\$2[ab]\$12\$[./A-Za-z0-9]{53}$/,
     },
 
+    passwordResetHash: { type: String, select: false },
+    passwordResetExpires: { type: Date, select: false },
     favorites: { type: [String], default: [] },
+    bio: { type: String, default: '', trim: true, maxlength: 500 },
     settings: {
-      servingSize: { type: Number, default: 2, min: 1, max: 20 },
-      location: { type: String, default: '', trim: true, maxlength: 100 },
-      unitSystem: { type: String, enum: ['us', 'metric'], default: 'us' },
       preferredFilters: {
         type: [
           {
@@ -87,9 +84,6 @@ const userSchema = new Schema<User>(
         ],
         default: [],
       },
-      dietaryRestrictions: { type: [String], default: [] },
-      dislikes: { type: [String], default: [] },
-      allergies: { type: [String], default: [] },
       notifications: {
         dailySuggestions: { type: Boolean, default: true },
         groceryItems: { type: Boolean, default: true },

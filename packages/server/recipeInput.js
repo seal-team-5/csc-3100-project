@@ -32,6 +32,7 @@ export function recipeInput(body = {}) {
   }
   if (
     !Array.isArray(filters) ||
+    filters.length === 0 ||
     filters.length > 30 ||
     !filters.every(
       (filter) => filter && text(filter.name, 60) && text(filter.type, 60)

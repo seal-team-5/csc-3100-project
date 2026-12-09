@@ -1,10 +1,15 @@
-
 import { LOGIN_REQUIRED } from '../lib/auth';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
+import { Link } from 'react-router-dom';
+import Pagination from '../components/Pagination';
 import './RecipeReview.css';
 
+const REVIEWS_PER_PAGE = 5;
+
 type SavedReview = {
+  /** The reviewer's profile id; null if their account was deleted. */
+  userId: string | null;
   username: string;
   rating: number;
   note: string;
@@ -22,10 +27,19 @@ export default function RecipeReview({
   recipeId,
   recipeName,
   initiallyOpen = false,
+  canReview = true,
+  onProfileClick,
+  onMessage,
 }: {
   recipeId: string;
   recipeName?: string;
   initiallyOpen?: boolean;
+  /** Guests can read reviews but not write them. */
+  canReview?: boolean;
+  /** Called when a reviewer's name is clicked, e.g. to close a dialog. */
+  onProfileClick?: () => void;
+  /** Shows "Review saved." elsewhere (e.g. under the recipe card). */
+  onMessage?: (text: string) => void;
 }) {
   const formId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -40,6 +54,7 @@ export default function RecipeReview({
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [attempt, setAttempt] = useState(0);
+  const [reviewPage, setReviewPage] = useState(1);
 
   // Open and close the native review dialog.
   useEffect(() => {
@@ -52,6 +67,11 @@ export default function RecipeReview({
       element.close();
     }
   }, [isOpen]);
+
+  // A different recipe starts on its first page of reviews.
+  useEffect(() => {
+    setReviewPage(1);
+  }, [recipeId]);
 
   // Load reviews for this recipe.
   useEffect(() => {
@@ -136,7 +156,8 @@ export default function RecipeReview({
         );
       }
 
-      setMessage('Review saved.');
+      if (onMessage) onMessage('Review saved.');
+      else setMessage('Review saved.');
       setIsOpen(false);
       reloadReviews();
     } catch (error) {
@@ -149,6 +170,16 @@ export default function RecipeReview({
   }
 
   const hasOwnReview = data?.reviews.some((review) => review.isOwn);
+  const reviewPageCount = Math.max(
+    1,
+    Math.ceil((data?.reviews.length ?? 0) / REVIEWS_PER_PAGE)
+  );
+  const currentReviewPage = Math.min(reviewPage, reviewPageCount);
+  const visibleReviews =
+    data?.reviews.slice(
+      (currentReviewPage - 1) * REVIEWS_PER_PAGE,
+      currentReviewPage * REVIEWS_PER_PAGE
+    ) ?? [];
 
   return (
     <section
@@ -184,10 +215,20 @@ export default function RecipeReview({
 
           {data.reviews.length > 0 && (
             <ul className="review-list">
-              {data.reviews.map((review, index) => (
-                <li key={`${review.createdAt}-${index}`}>
+              {visibleReviews.map((review, index) => (
+                <li key={`${review.createdAt}-${currentReviewPage}-${index}`}>
                   <strong>
-                    {review.username}
+                    {review.userId ? (
+                      <Link
+                        className="review-author"
+                        to={`/profile/${review.userId}`}
+                        onClick={onProfileClick}
+                      >
+                        {review.username}
+                      </Link>
+                    ) : (
+                      review.username
+                    )}
                     {review.isOwn ? ' (you)' : ''}
                   </strong>
 
@@ -196,9 +237,7 @@ export default function RecipeReview({
                     {'☆'.repeat(5 - review.rating)} · {review.rating}/5
                   </p>
 
-                  {review.note && (
-                    <p className="review-note">{review.note}</p>
-                  )}
+                  {review.note && <p className="review-note">{review.note}</p>}
 
                   <time dateTime={review.createdAt}>
                     {new Date(review.createdAt).toLocaleDateString()}
@@ -207,23 +246,32 @@ export default function RecipeReview({
               ))}
             </ul>
           )}
+
+          <Pagination
+            page={currentReviewPage}
+            pageCount={reviewPageCount}
+            onPageChange={setReviewPage}
+            label="Review pages"
+          />
         </>
       )}
 
-      <button
-        className="secondary-button"
-        type="button"
-        disabled={loading || saving}
-        aria-expanded={isOpen}
-        aria-controls={`${formId}-form`}
-        onClick={() => {
-          setIsOpen((open) => !open);
-          setSaveError('');
-          setMessage('');
-        }}
-      >
-        {hasOwnReview ? 'Edit your review' : 'Write a review'}
-      </button>
+      {canReview && (
+        <button
+          className="secondary-button"
+          type="button"
+          disabled={loading || saving}
+          aria-expanded={isOpen}
+          aria-controls={`${formId}-form`}
+          onClick={() => {
+            setIsOpen((open) => !open);
+            setSaveError('');
+            setMessage('');
+          }}
+        >
+          {hasOwnReview ? 'Edit your review' : 'Write a review'}
+        </button>
+      )}
 
       <dialog
         ref={dialog}
@@ -252,89 +300,83 @@ export default function RecipeReview({
         <div className="recipe-dialog-card"></div>
 
         <div className="recipe-dialog-card">
-
-        <form
-          id={`${formId}-form`}
-          className="review-form"
-          onSubmit={handleSubmit}
-          aria-busy={saving}
-        >
-          <h4 id={`${formId}-heading`}>
-            {hasOwnReview ? 'Edit your review' : 'Review this recipe'}
-          </h4>
-
-          {recipeName && <p>{recipeName}</p>}
-
-          <fieldset className="review-rating" disabled={saving || loading}>
-            <legend>Your rating out of 5</legend>
-
-            <div className="review-stars">
-              {[1, 2, 3, 4, 5].map((score) => (
-                <label className="review-star" key={score}>
-                  <input
-                    type="radio"
-                    name={`${formId}-rating`}
-                    value={score}
-                    checked={rating === score}
-                    onChange={() => setRating(score)}
-                    aria-label={`${score} ${
-                      score === 1 ? 'star' : 'stars'
-                    }`}
-                  />
-
-                  <img
-                    src={
-                      score <= rating
-                        ? '/design/star-filled.png'
-                        : '/design/star-empty.png'
-                    }
-                    width="38"
-                    height="38"
-                    alt=""
-                  />
-                </label>
-              ))}
-
-              <span>{rating}/5</span>
-            </div>
-          </fieldset>
-
-          <label htmlFor={`${formId}-note`}>
-            Review note (optional)
-          </label>
-
-          <textarea
-            className="form-control"
-            id={`${formId}-note`}
-            rows={4}
-            maxLength={2000}
-            value={note}
-            onChange={(event) => setNote(event.target.value)}
-            disabled={saving || loading}
-          />
-
-          {saveError && <p role="alert">{saveError}</p>}
-
-          <button
-            className="primary-button"
-            type="submit"
-            disabled={saving || loading}
+          <form
+            id={`${formId}-form`}
+            className="review-form"
+            onSubmit={handleSubmit}
+            aria-busy={saving}
           >
-            {saving ? 'Saving…' : 'Submit review'}
-          </button>
+            <h4 id={`${formId}-heading`}>
+              {hasOwnReview ? 'Edit your review' : 'Review this recipe'}
+            </h4>
 
-          <button
-            className="text-button"
-            type="button"
-            disabled={saving}
-            onClick={() => setIsOpen(false)}
-          >
-            Cancel
-          </button>
-        </form>
-      </div>
+            {recipeName && <p>{recipeName}</p>}
+
+            <fieldset className="review-rating" disabled={saving || loading}>
+              <legend>Your rating out of 5</legend>
+
+              <div className="review-stars">
+                {[1, 2, 3, 4, 5].map((score) => (
+                  <label className="review-star" key={score}>
+                    <input
+                      type="radio"
+                      name={`${formId}-rating`}
+                      value={score}
+                      checked={rating === score}
+                      onChange={() => setRating(score)}
+                      aria-label={`${score} ${score === 1 ? 'star' : 'stars'}`}
+                    />
+
+                    <img
+                      src={
+                        score <= rating
+                          ? '/design/star-filled.png'
+                          : '/design/star-empty.png'
+                      }
+                      width="38"
+                      height="38"
+                      alt=""
+                    />
+                  </label>
+                ))}
+
+                <span>{rating}/5</span>
+              </div>
+            </fieldset>
+
+            <label htmlFor={`${formId}-note`}>Review note (optional)</label>
+
+            <textarea
+              className="form-control"
+              id={`${formId}-note`}
+              rows={4}
+              maxLength={2000}
+              value={note}
+              onChange={(event) => setNote(event.target.value)}
+              disabled={saving || loading}
+            />
+
+            {saveError && <p role="alert">{saveError}</p>}
+
+            <button
+              className="primary-button"
+              type="submit"
+              disabled={saving || loading}
+            >
+              {saving ? 'Saving…' : 'Submit review'}
+            </button>
+
+            <button
+              className="text-button"
+              type="button"
+              disabled={saving}
+              onClick={() => setIsOpen(false)}
+            >
+              Cancel
+            </button>
+          </form>
+        </div>
       </dialog>
-
 
       <p role="status">{message}</p>
     </section>

@@ -52,11 +52,11 @@ var userSchema = new Schema(
       // Routes hash passwords before saving; reject accidental plaintext writes.
       match: /^\$2[ab]\$12\$[./A-Za-z0-9]{53}$/
     },
+    passwordResetHash: { type: String, select: false },
+    passwordResetExpires: { type: Date, select: false },
     favorites: { type: [String], default: [] },
+    bio: { type: String, default: "", trim: true, maxlength: 500 },
     settings: {
-      servingSize: { type: Number, default: 2, min: 1, max: 20 },
-      location: { type: String, default: "", trim: true, maxlength: 100 },
-      unitSystem: { type: String, enum: ["us", "metric"], default: "us" },
       preferredFilters: {
         type: [
           {
@@ -66,9 +66,6 @@ var userSchema = new Schema(
         ],
         default: []
       },
-      dietaryRestrictions: { type: [String], default: [] },
-      dislikes: { type: [String], default: [] },
-      allergies: { type: [String], default: [] },
       notifications: {
         dailySuggestions: { type: Boolean, default: true },
         groceryItems: { type: Boolean, default: true },
@@ -154,6 +151,11 @@ var reviewSchema = new Schema2(
 );
 var recipeSchema = new Schema2(
   {
+    createdBy: {
+      type: Schema2.Types.ObjectId,
+      ref: "User",
+      required: false
+    },
     Image: {
       type: String,
       required: true,
@@ -188,7 +190,7 @@ var recipeSchema = new Schema2(
 var recipeSchema_default = mongoose3.models.Recipe || mongoose3.model("Recipe", recipeSchema);
 
 // packages/server/changePassword.js
-import bcrypt2 from "bcrypt";
+import { createHash, randomBytes } from "node:crypto";
 import { rateLimit } from "express-rate-limit";
 
 // packages/server/password.js
@@ -207,41 +209,81 @@ async function hashPassword(password) {
 }
 
 // packages/server/changePassword.js
-function registerChangePassword(app, User) {
+var tokenHash = (token) => createHash("sha256").update(token).digest("hex");
+function registerChangePassword(app, User, { sendEmail, appOrigin }) {
   const limiter = rateLimit({
     windowMs: 15 * 60 * 1e3,
     limit: 10,
-    skipSuccessfulRequests: true,
     standardHeaders: "draft-8",
     legacyHeaders: false,
     message: { error: "Too many attempts. Try again in 15 minutes." }
   });
-  app.post("/api/auth/change-password", limiter, async (req, res) => {
+  app.post("/api/auth/request-password-change", limiter, async (req, res) => {
     if (!req.session?.userId)
       return res.status(401).json({ error: "Please log in." });
-    const { currentPassword, newPassword } = req.body || {};
-    if (typeof currentPassword !== "string" || !currentPassword || Buffer.byteLength(currentPassword, "utf8") > 72)
-      return res.status(400).json({ error: "Enter your current password." });
-    if (!validPassword(newPassword))
-      return res.status(400).json({
-        error: "New password must be at least 8 characters and no more than 72 UTF-8 bytes."
-      });
     const user = await User.findById(req.session.userId).select("+password");
     if (!user) return res.status(401).json({ error: "Please log in." });
     if (!user.password)
       return res.status(400).json({
         error: "This account uses Google sign-in and does not have a password to change."
       });
-    if (!await bcrypt2.compare(currentPassword, user.password))
-      return res.status(400).json({ error: "Current password is incorrect." });
-    const password = await hashPassword(newPassword);
-    const updated = await User.updateOne(
-      { _id: user._id, password: user.password },
-      { $set: { password } }
+    const token = randomBytes(32).toString("hex");
+    const hash = tokenHash(token);
+    await User.updateOne(
+      { _id: user._id },
+      {
+        $set: {
+          passwordResetHash: hash,
+          passwordResetExpires: new Date(Date.now() + 15 * 60 * 1e3)
+        }
+      }
     );
-    if (!updated.matchedCount)
-      return res.status(409).json({ error: "Your password changed. Please try again." });
-    return res.json({ message: "Password changed." });
+    const link = `${new URL(appOrigin).origin}/reset-password#token=${token}`;
+    try {
+      await sendEmail({
+        to: user.email,
+        subject: "Change your RecipeMe password",
+        text: `Open this link to change your RecipeMe password. It expires in 15 minutes.
+
+${link}
+
+If you did not request this, you can ignore this email.`
+      });
+    } catch (error) {
+      console.error("Password change email failed:", error.name);
+      await User.updateOne(
+        { _id: user._id, passwordResetHash: hash },
+        { $unset: { passwordResetHash: "", passwordResetExpires: "" } }
+      );
+      return res.status(503).json({ error: "Unable to send the email. Please try again." });
+    }
+    return res.json({
+      message: "Check your email for a password change link."
+    });
+  });
+  app.post("/api/auth/reset-password", limiter, async (req, res) => {
+    const { token, newPassword } = req.body || {};
+    if (typeof token !== "string" || !/^[a-f0-9]{64}$/.test(token))
+      return res.status(400).json({ error: "This link is invalid or expired." });
+    if (!validPassword(newPassword))
+      return res.status(400).json({
+        error: "Use at least 8 characters and no more than 72 UTF-8 bytes."
+      });
+    const password = await hashPassword(newPassword);
+    const result = await User.updateOne(
+      {
+        passwordResetHash: tokenHash(token),
+        passwordResetExpires: { $gt: /* @__PURE__ */ new Date() },
+        password: { $exists: true }
+      },
+      {
+        $set: { password },
+        $unset: { passwordResetHash: "", passwordResetExpires: "" }
+      }
+    );
+    if (!result.modifiedCount)
+      return res.status(400).json({ error: "This link is invalid or expired." });
+    return res.json({ message: "Password changed. You can now sign in." });
   });
 }
 
@@ -688,7 +730,7 @@ function recipeInput(body = {}) {
       return { error: "Enter a valid HTTPS image URL, or leave it blank." };
     }
   }
-  if (!Array.isArray(filters) || filters.length > 30 || !filters.every(
+  if (!Array.isArray(filters) || filters.length === 0 || filters.length > 30 || !filters.every(
     (filter) => filter && text(filter.name, 60) && text(filter.type, 60)
   )) {
     return { error: "Choose at most 30 valid preference filters." };
@@ -719,19 +761,27 @@ async function sendNotificationEmail({ to, subject, text }) {
     text
   });
   if (error) {
-    throw new Error(error.message);
+    const failure = new Error("Email provider rejected the request.");
+    const message = String(error.message || "").toLowerCase();
+    if (message.includes("testing emails"))
+      failure.name = "ResendTestRecipientRestriction";
+    else if (message.includes("domain")) failure.name = "ResendDomainError";
+    else
+      failure.name = /^[a-z_]+$/.test(error.name || "") ? error.name : "EmailProviderError";
+    throw failure;
   }
   return data;
 }
 
 // packages/server/app.js
-import bcrypt3 from "bcrypt";
+import { handleUpload } from "@vercel/blob/client";
+import bcrypt2 from "bcrypt";
 
 // packages/server/googleAuth.js
 import {
-  createHash,
+  createHash as createHash2,
   createHmac,
-  randomBytes,
+  randomBytes as randomBytes2,
   timingSafeEqual
 } from "node:crypto";
 var AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
@@ -801,9 +851,9 @@ function registerGoogleAuth(app, {
   };
   app.get("/api/auth/google", (req, res) => {
     if (!enabled) return res.redirect("/login?error=google_unavailable");
-    const state = randomBytes(16).toString("base64url");
-    const nonce = randomBytes(16).toString("base64url");
-    const verifier = randomBytes(32).toString("base64url");
+    const state = randomBytes2(16).toString("base64url");
+    const nonce = randomBytes2(16).toString("base64url");
+    const verifier = randomBytes2(32).toString("base64url");
     const payload = Buffer.from(
       JSON.stringify({
         state,
@@ -823,7 +873,7 @@ function registerGoogleAuth(app, {
       scope: "openid email profile",
       state,
       nonce,
-      code_challenge: createHash("sha256").update(verifier).digest("base64url"),
+      code_challenge: createHash2("sha256").update(verifier).digest("base64url"),
       code_challenge_method: "S256",
       prompt: "select_account"
     });
@@ -918,7 +968,7 @@ function configureServer({
     res.set({
       "X-Content-Type-Options": "nosniff",
       "Referrer-Policy": "no-referrer",
-      "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+      "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https: blob:; connect-src 'self' https://vercel.com https://*.vercel-storage.com; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
     });
     if (production) res.set("Strict-Transport-Security", "max-age=31536000");
     return next();
@@ -975,7 +1025,15 @@ function finishServer(app, { clientDirectory = publicDirectory } = {}) {
   );
   app.use(express.static(clientDirectory));
   app.get(
-    ["/", "/login", "/grocery-list", "/history", "/favorites", "/settings"],
+    [
+      "/",
+      "/login",
+      "/reset-password",
+      "/grocery-list",
+      "/history",
+      "/favorites",
+      "/settings"
+    ],
     (_req, res) => {
       res.sendFile("index.html", { root: clientDirectory });
     }
@@ -992,10 +1050,12 @@ function finishServer(app, { clientDirectory = publicDirectory } = {}) {
 }
 
 // packages/server/app.js
-var dummyHash = await bcrypt3.hash(
+var dummyHash = await bcrypt2.hash(
   "unused-password-for-timing-only",
   BCRYPT_ROUNDS
 );
+var PROFILE_BIO_MAX = 500;
+var PROFILE_REVIEWS_PAGE_SIZE = 5;
 function createApp(options) {
   const {
     User,
@@ -1008,7 +1068,10 @@ function createApp(options) {
     return User.findById(req.session.userId);
   }
   const { app, loginLimiter, registerLimiter } = configureServer(options);
-  registerChangePassword(app, User);
+  registerChangePassword(app, User, {
+    sendEmail,
+    appOrigin: options.appOrigin
+  });
   app.get("/api/user", async (req, res) => {
     const user = await getAuthenticatedUser(req);
     if (!user) {
@@ -1021,6 +1084,36 @@ function createApp(options) {
         favorites: user.favorites || []
       }
     });
+  });
+  app.post("/api/upload-image", async (req, res) => {
+    try {
+      const jsonResponse = await handleUpload({
+        body: req.body,
+        request: req,
+        onBeforeGenerateToken: async () => {
+          const user = await getAuthenticatedUser(req);
+          if (!user) throw new Error("Unauthorized");
+          return {
+            allowedContentTypes: [
+              "image/jpeg",
+              "image/png",
+              "image/webp",
+              "image/gif"
+            ],
+            maximumSizeInBytes: 5 * 1024 * 1024,
+            addRandomSuffix: true,
+            tokenPayload: JSON.stringify({ userId: String(user._id) })
+          };
+        }
+      });
+      return res.json(jsonResponse);
+    } catch (error) {
+      console.error("Upload token failed:", error.message);
+      const unauthorized = error.message === "Unauthorized";
+      return res.status(unauthorized ? 401 : 400).json({
+        error: unauthorized ? "Please log in to add a recipe." : error.message
+      });
+    }
   });
   app.post("/api/favorites", async (req, res) => {
     const user = await getAuthenticatedUser(req);
@@ -1058,7 +1151,10 @@ function createApp(options) {
       return res.status(400).json({ error: input.error });
     }
     try {
-      const recipe = await Recipe.create(input.recipe);
+      const recipe = await Recipe.create({
+        ...input.recipe,
+        createdBy: user._id
+      });
       return res.status(201).json({
         recipe: {
           id: String(recipe._id),
@@ -1308,7 +1404,7 @@ function createApp(options) {
       return res.status(401).json({ error: "Invalid email or password." });
     }
     const user = await User.findOne({ email }).select("+password");
-    const matches = await bcrypt3.compare(password, user?.password || dummyHash);
+    const matches = await bcrypt2.compare(password, user?.password || dummyHash);
     if (!user || !matches) {
       return res.status(401).json({ error: "Invalid email or password." });
     }
@@ -1397,6 +1493,7 @@ function createApp(options) {
       return res.status(404).json({ error: "Recipe not found." });
     }
     const reviews = (recipe.Reviews || []).map((review) => ({
+      userId: review.userId?._id ? String(review.userId._id) : null,
       username: review.userId?.username || "Deleted user",
       rating: review.rating,
       note: review.note,
@@ -1427,28 +1524,18 @@ function createApp(options) {
   app.put("/api/settings", async (req, res) => {
     const user = await getAuthenticatedUser(req);
     if (!user) return res.status(401).json({ error: "Please log in." });
-    const { username, servingSize, location, unitSystem, preferredFilters } = req.body || {};
-    if (!validText(username, 80) || !Number.isInteger(servingSize) || servingSize < 1 || servingSize > 20 || typeof location !== "string" || location.length > 100 || !["us", "metric"].includes(unitSystem) || !Array.isArray(preferredFilters) || preferredFilters.length > 50 || !preferredFilters.every(
+    const { username, preferredFilters } = req.body || {};
+    if (!validText(username, 80) || !Array.isArray(preferredFilters) || preferredFilters.length > 50 || !preferredFilters.every(
       (f) => f && typeof f.name === "string" && f.name.length <= 60 && typeof f.type === "string" && f.type.length <= 60
     )) {
       return res.status(400).json({ error: "Invalid settings." });
     }
     const { notifications } = req.body || {};
-    if (LIST_FIELDS.some(
-      (key2) => req.body[key2] !== void 0 && !validList(req.body[key2])
-    ) || notifications !== void 0 && !validNotifications(notifications)) {
+    if (notifications !== void 0 && !validNotifications(notifications)) {
       return res.status(400).json({ error: "Invalid settings." });
     }
     user.username = username.trim();
-    user.settings.servingSize = servingSize;
-    user.settings.location = location.trim();
-    user.settings.unitSystem = unitSystem;
     user.settings.preferredFilters = normalizeRecipeFilters(preferredFilters);
-    for (const key2 of LIST_FIELDS) {
-      if (req.body[key2] !== void 0) {
-        user.settings[key2] = req.body[key2].map((item) => item.trim());
-      }
-    }
     if (notifications !== void 0) {
       user.settings.notifications = Object.fromEntries(
         NOTIFICATION_KEYS.map((key2) => [key2, notifications[key2]])
@@ -1458,6 +1545,118 @@ function createApp(options) {
     return res.json({
       settings: publicSettings(user),
       username: user.username
+    });
+  });
+  app.get("/api/profiles/:id", async (req, res) => {
+    if (!/^[a-f\d]{24}$/i.test(req.params.id)) {
+      return res.status(400).json({ error: "Invalid profile ID." });
+    }
+    try {
+      const [profileUser, viewer] = await Promise.all([
+        User.findById(req.params.id),
+        getAuthenticatedUser(req)
+      ]);
+      if (!profileUser) {
+        return res.status(404).json({ error: "Profile not found." });
+      }
+      const favoriteIds = (profileUser.favorites || []).filter((id) => /^[a-f\d]{24}$/i.test(id)).reverse();
+      const documents = favoriteIds.length ? await Recipe.find({ _id: { $in: favoriteIds } }).select("Image Name Filters Reviews").lean() : [];
+      const byId = new Map(documents.map((doc) => [String(doc._id), doc]));
+      const favorites = favoriteIds.map((id) => byId.get(id)).filter(Boolean).map((recipe) => ({
+        id: String(recipe._id),
+        image: recipe.Image,
+        name: recipe.Name,
+        filters: normalizeRecipeFilters(recipe.Filters),
+        ...ratingSummary(recipe.Reviews)
+      }));
+      const myRecipeDocuments = await Recipe.find({
+        createdBy: profileUser._id
+      }).select("Image Name Filters Reviews").lean();
+      const myRecipes = myRecipeDocuments.map((recipe) => ({
+        id: String(recipe._id),
+        image: recipe.Image,
+        name: recipe.Name,
+        filters: normalizeRecipeFilters(recipe.Filters),
+        ...ratingSummary(recipe.Reviews)
+      }));
+      return res.json({
+        profile: {
+          id: String(profileUser._id),
+          username: profileUser.username,
+          bio: profileUser.bio || "",
+          memberSince: profileUser._id.getTimestamp().toISOString(),
+          isOwn: Boolean(
+            viewer && String(viewer._id) === String(profileUser._id)
+          ),
+          favorites,
+          myRecipes
+        }
+      });
+    } catch (error) {
+      console.error("Profile query failed:", error.name);
+      return res.status(503).json({
+        error: "Unable to load this profile. Please try again."
+      });
+    }
+  });
+  app.get("/api/profiles/:id/reviews", async (req, res) => {
+    if (!/^[a-f\d]{24}$/i.test(req.params.id)) {
+      return res.status(400).json({ error: "Invalid profile ID." });
+    }
+    const requested = Number(req.query.page);
+    const page = Number.isInteger(requested) && requested > 0 ? requested : 1;
+    try {
+      const profileUser = await User.findById(req.params.id);
+      if (!profileUser) {
+        return res.status(404).json({ error: "Profile not found." });
+      }
+      const documents = await Recipe.find({ "Reviews.userId": profileUser._id }).select({
+        Name: 1,
+        Image: 1,
+        Reviews: { $elemMatch: { userId: profileUser._id } }
+      }).lean();
+      const all = documents.filter((recipe) => recipe.Reviews?.[0]).map((recipe) => ({
+        recipeId: String(recipe._id),
+        recipeName: recipe.Name,
+        image: recipe.Image,
+        rating: recipe.Reviews[0].rating,
+        note: recipe.Reviews[0].note || "",
+        createdAt: recipe.Reviews[0].createdAt
+      })).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+      const pageCount = Math.max(
+        1,
+        Math.ceil(all.length / PROFILE_REVIEWS_PAGE_SIZE)
+      );
+      const current = Math.min(page, pageCount);
+      return res.json({
+        reviews: all.slice(
+          (current - 1) * PROFILE_REVIEWS_PAGE_SIZE,
+          current * PROFILE_REVIEWS_PAGE_SIZE
+        ),
+        total: all.length,
+        page: current,
+        pageCount
+      });
+    } catch (error) {
+      console.error("Profile reviews query failed:", error.name);
+      return res.status(503).json({
+        error: "Unable to load these reviews. Please try again."
+      });
+    }
+  });
+  app.put("/api/profile", async (req, res) => {
+    const user = await getAuthenticatedUser(req);
+    if (!user) return res.status(401).json({ error: "Please log in." });
+    const { bio } = req.body || {};
+    if (typeof bio !== "string" || bio.trim().length > PROFILE_BIO_MAX) {
+      return res.status(400).json({
+        error: `Description must be text with at most ${PROFILE_BIO_MAX} characters.`
+      });
+    }
+    user.bio = bio.trim();
+    await user.save();
+    return res.json({
+      profile: { id: String(user._id), username: user.username, bio: user.bio }
     });
   });
   registerGoogleAuth(app, {
@@ -1488,7 +1687,6 @@ function validEmail(value) {
 function validText(value, maxLength) {
   return typeof value === "string" && value.trim().length > 0 && value.trim().length <= maxLength;
 }
-var LIST_FIELDS = ["dietaryRestrictions", "dislikes", "allergies"];
 var NOTIFICATION_DEFAULTS = {
   dailySuggestions: true,
   groceryItems: true,
@@ -1496,11 +1694,6 @@ var NOTIFICATION_DEFAULTS = {
   marketing: false
 };
 var NOTIFICATION_KEYS = Object.keys(NOTIFICATION_DEFAULTS);
-function validList(value) {
-  return Array.isArray(value) && value.length <= 30 && value.every(
-    (item) => typeof item === "string" && item.trim().length > 0 && item.length <= 60
-  );
-}
 function validNotifications(value) {
   return value !== null && typeof value === "object" && NOTIFICATION_KEYS.every((key2) => typeof value[key2] === "boolean");
 }
@@ -1515,11 +1708,7 @@ function publicSettings(user) {
   const s = user.settings || {};
   const n = s.notifications || {};
   return {
-    servingSize: s.servingSize ?? 2,
-    location: s.location ?? "",
-    unitSystem: s.unitSystem ?? "us",
     preferredFilters: normalizeRecipeFilters(s.preferredFilters),
-    ...Object.fromEntries(LIST_FIELDS.map((key2) => [key2, [...s[key2] || []]])),
     notifications: Object.fromEntries(
       NOTIFICATION_KEYS.map((key2) => [
         key2,

@@ -20,7 +20,7 @@ test('rejects unconfigured delivery without contacting the provider', async (t) 
   }
 });
 
-test('submits the email and reports provider rejection', async (t) => {
+test('submits the email and reports provider rejections without their details', async (t) => {
   const previous = { ...process.env };
   process.env.RESEND_API_KEY = 'test-only-key';
   process.env.EMAIL_FROM = 'recipes@example.test';
@@ -36,10 +36,31 @@ test('submits the email and reports provider rejection', async (t) => {
       id: 'test-message',
     });
     assert.match(fetch.mock.calls[0].arguments[0], /\/emails$/);
-    fetch.mock.mockImplementation(async () =>
-      Response.json({ message: 'Sender rejected' }, { status: 403 })
+    // Provider messages are not passed on; the error name says what went wrong.
+    const rejectWith = async (message, statusCode = 403) => {
+      fetch.mock.mockImplementation(async () =>
+        Response.json(
+          { name: 'Rejected by provider!', message },
+          { status: statusCode }
+        )
+      );
+      return sendNotificationEmail(email).then(
+        () => assert.fail('expected a rejection'),
+        (error) => error
+      );
+    };
+    let error = await rejectWith('Sender rejected: secret-api-detail');
+    assert.equal(error.message, 'Email provider rejected the request.');
+    assert.equal(error.name, 'EmailProviderError');
+    assert.doesNotMatch(String(error), /secret-api-detail/);
+
+    error = await rejectWith(
+      'You can only send testing emails to your own email address'
     );
-    await assert.rejects(sendNotificationEmail(email), /Sender rejected/);
+    assert.equal(error.name, 'ResendTestRecipientRestriction');
+
+    error = await rejectWith('The example.test domain is not verified');
+    assert.equal(error.name, 'ResendDomainError');
   } finally {
     for (const key of ['RESEND_API_KEY', 'EMAIL_FROM']) {
       if (previous[key] === undefined) delete process.env[key];

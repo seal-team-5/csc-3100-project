@@ -1,9 +1,10 @@
-import { LOGIN_REQUIRED } from '../lib/auth';
 import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import RecipeCard from '../components/RecipeCard';
 import CreateRecipeDialog from '../components/CreateRecipeDialog';
 import RecipeDialog from '../components/RecipeDialog';
 import Pagination from '../components/Pagination';
+import { useGridPageSize } from '../lib/useGridPageSize';
 import {
   EmptyState,
   ErrorState,
@@ -32,13 +33,42 @@ type SummaryResponse = {
   recipes: RecipeSummary[];
   filterGroups: Record<string, string[]>;
 };
-const PAGE_SIZE = 12;
+const sameFilter = (a: RecipeFilter, b: RecipeFilter) =>
+  a.type === b.type && a.name === b.name;
+
+// Small pin shown on filters that are saved in Settings.
+function PinIcon() {
+  return (
+    <svg
+      className="pin-icon"
+      width="14"
+      height="14"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M12 17v5" />
+      <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" />
+    </svg>
+  );
+}
+
 const filterLabel = (type: string) =>
   type === 'allergen' || type === 'allergen_possible'
     ? 'Exclude'
     : FILTER_GROUPS.find((group) => group.type === type)?.label || type;
 
-export default function RecipeFinder({ username }: { username?: string }) {
+export default function RecipeFinder({
+  username,
+  greetingPending = false,
+}: {
+  username?: string;
+  greetingPending?: boolean;
+}) {
   const [recipes, setRecipes] = useState<RecipeSummary[]>([]);
   const [filterGroups, setFilterGroups] = useState<Record<string, string[]>>(
     {}
@@ -47,6 +77,8 @@ export default function RecipeFinder({ username }: { username?: string }) {
   const [error, setError] = useState('');
   const [reload, setReload] = useState(0);
   const [selectedFilters, setSelectedFilters] = useState<RecipeFilter[]>([]);
+  // Filters saved in Settings. These are "permanent": selected on every visit.
+  const [savedFilters, setSavedFilters] = useState<RecipeFilter[]>([]);
   const [expandedFilters, setExpandedFilters] = useState(false);
   const [filterSearch, setFilterSearch] = useState('');
   const [recipeResult, setRecipeResult] = useState<RecipeResult | null>(null);
@@ -54,7 +86,13 @@ export default function RecipeFinder({ username }: { username?: string }) {
   const [progress, setProgress] = useState<RecipeProgress[]>([]);
   const [favoriteIds, setFavoriteIds] = useState<string[]>([]);
   const [page, setPage] = useState(1);
+  const [recipeSearch, setRecipeSearch] = useState('');
+  // The recipe grid element, so the page size can follow its columns.
+  const [gridElement, setGridElement] = useState<HTMLDivElement | null>(null);
+  const pageSize = useGridPageSize(gridElement);
   const [historyError, setHistoryError] = useState('');
+  const isSaved = (filter: RecipeFilter) =>
+    savedFilters.some((item) => sameFilter(item, filter));
   const pregnancySelected = selectedFilters.some(
     (filter) =>
       filter.type === PREGNANCY_FILTER.type &&
@@ -107,6 +145,7 @@ export default function RecipeFinder({ username }: { username?: string }) {
         const saved = normalizeAvoidFilters(
           data.settings?.preferredFilters ?? []
         );
+        setSavedFilters(saved);
         // Don't override anything the user already toggled while this loaded.
         setSelectedFilters((current) => (current.length ? current : saved));
       } catch {
@@ -166,18 +205,27 @@ export default function RecipeFinder({ username }: { username?: string }) {
   // A recipe matches if resultFor says so: cuisine filters are OR,
   // all other filter types are AND for now. Matches are sorted best rated
   // first and split into pages.
+  const searchQuery = recipeSearch.trim().toLowerCase();
   const matches = useMemo(
     () =>
       recipes
         .filter((recipe) => resultFor(recipe, selectedFilters).exactMatch)
+        .filter(
+          (recipe) =>
+            !searchQuery ||
+            recipe.name.toLowerCase().includes(searchQuery) ||
+            recipe.filters.some((filter) =>
+              filter.name.toLowerCase().includes(searchQuery)
+            )
+        )
         .sort(compareByRating),
-    [recipes, selectedFilters]
+    [recipes, selectedFilters, searchQuery]
   );
-  const pageCount = Math.max(1, Math.ceil(matches.length / PAGE_SIZE));
+  const pageCount = Math.max(1, Math.ceil(matches.length / pageSize));
   const currentPage = Math.min(page, pageCount);
   const pageMatches = matches.slice(
-    (currentPage - 1) * PAGE_SIZE,
-    currentPage * PAGE_SIZE
+    (currentPage - 1) * pageSize,
+    currentPage * pageSize
   );
   const changePage = (next: number) => {
     setPage(next);
@@ -232,9 +280,8 @@ export default function RecipeFinder({ username }: { username?: string }) {
       body: JSON.stringify({ recipeId: result.recipe.id }),
     })
       .then((response) => {
-        if (response.status === 401) {
-          setHistoryError(LOGIN_REQUIRED);
-        } else if (!response.ok) {
+        // Guests (401) simply don't get a History, so there is nothing to report.
+        if (!response.ok && response.status !== 401) {
           setHistoryError('This recipe could not be saved to History.');
         }
       })
@@ -245,10 +292,21 @@ export default function RecipeFinder({ username }: { username?: string }) {
 
   return (
     <section className="home-page">
-      {historyError && <p role="status">{historyError}</p>}
-      {creationMessage && <p role="status">{creationMessage}</p>}
+      {historyError && (
+        <p className="page-notice" role="status">
+          {historyError}
+        </p>
+      )}
+      {creationMessage && (
+        <p className="page-notice" role="status">
+          {creationMessage}
+        </p>
+      )}
       <div className="home-intro">
-        <h1>
+        <h1
+          className={greetingPending ? 'greeting-pending' : undefined}
+          aria-hidden={greetingPending || undefined}
+        >
           {username ? `Hello, ${username}!` : 'Find your next favorite recipe'}
         </h1>
         <div className="home-recipe-actions">
@@ -276,7 +334,9 @@ export default function RecipeFinder({ username }: { username?: string }) {
         <div className="filter-panel-header">
           <div>
             <h2 id="filter-heading">Preferences</h2>
-            <p>Quickly update the filters that shape your recipe matches.</p>
+            <p className="section-subtitle">
+              Quickly update the filters that shape your recipe matches.
+            </p>
           </div>
           {!!selectedFilters.length && (
             <button
@@ -308,17 +368,28 @@ export default function RecipeFinder({ username }: { username?: string }) {
           </button>
           {selectedFilters.map((filter) => (
             <button
-              className="selected-filter"
+              className={`selected-filter ${isSaved(filter) ? 'saved' : ''}`}
               key={`${filter.type}-${filter.name}`}
               onClick={() => toggleFilter(filter)}
-              aria-label={`Remove ${filterLabel(filter.type)}: ${filter.name}`}
+              aria-label={`Remove ${filterLabel(filter.type)}: ${filter.name}${
+                isSaved(filter) ? ' (saved in Settings)' : ''
+              }`}
               type="button"
             >
+              {isSaved(filter) && <PinIcon />}
               {filterLabel(filter.type)}: {filter.name}
               <span aria-hidden="true">×</span>
             </button>
           ))}
         </div>
+
+        {savedFilters.length > 0 && (
+          <p className="saved-filters-note" role="note">
+            <PinIcon /> Pinned filters are saved in your{' '}
+            <Link to="/settings">Settings</Link> and are selected every time you
+            visit. Removing one here only lasts until you refresh.
+          </p>
+        )}
 
         {selectedFilters.some(isAvoidFilter) && (
           <p className="allergen-note" role="note">
@@ -352,6 +423,7 @@ export default function RecipeFinder({ username }: { username?: string }) {
                   const selected = selectedFilters.some(
                     (filter) => filter.type === type && filter.name === name
                   );
+                  const saved = isSaved({ type, name });
                   return (
                     <label
                       className={`filter-pill ${selected ? 'selected' : ''}`}
@@ -363,6 +435,14 @@ export default function RecipeFinder({ username }: { username?: string }) {
                         type="checkbox"
                       />
                       {name}
+                      {saved && (
+                        <span className="saved-mark" title="Saved in Settings">
+                          <PinIcon />
+                          <span className="state-visually-hidden">
+                            (saved in Settings)
+                          </span>
+                        </span>
+                      )}
                     </label>
                   );
                 })}
@@ -422,6 +502,21 @@ export default function RecipeFinder({ username }: { username?: string }) {
                 top rated first
               </span>
             </div>
+            {recipes.length > 0 && (
+              <label className="filter-search recipe-search">
+                Search recipes
+                <input
+                  className="form-control"
+                  type="search"
+                  value={recipeSearch}
+                  onChange={(event) => {
+                    setRecipeSearch(event.target.value);
+                    setPage(1);
+                  }}
+                  placeholder="Try a recipe name or tag, like pasta or Italian"
+                />
+              </label>
+            )}
             {!recipes.length ? (
               <EmptyState
                 title="No recipes yet"
@@ -440,27 +535,34 @@ export default function RecipeFinder({ username }: { username?: string }) {
               </EmptyState>
             ) : !matches.length ? (
               <EmptyState
-                title="No matching recipes"
+                title={searchQuery ? 'No recipes found' : 'No matching recipes'}
                 message={
-                  pregnancySelected
-                    ? 'No recipes match these filters. Suggestions will keep Pregnancy selected and only use recipes carrying that tag.'
-                    : 'No recipes match every filter. Clear a filter to browse more, or choose “Show me a recipe” for the closest match.'
+                  searchQuery
+                    ? `Nothing matches “${recipeSearch.trim()}”${
+                        selectedFilters.length
+                          ? ' with your current filters'
+                          : ''
+                      }. Try a different word or clear your search.`
+                    : pregnancySelected
+                      ? 'No recipes match these filters. Suggestions will keep Pregnancy selected and only use recipes carrying that tag.'
+                      : 'No recipes match every filter. Clear a filter to browse more, or choose “Show me a recipe” for the closest match.'
                 }
               >
                 <button
                   className="secondary-button"
                   onClick={() => {
-                    setSelectedFilters([]);
+                    if (searchQuery) setRecipeSearch('');
+                    else setSelectedFilters([]);
                     setPage(1);
                   }}
                   type="button"
                 >
-                  Clear filters
+                  {searchQuery ? 'Clear search' : 'Clear filters'}
                 </button>
               </EmptyState>
             ) : (
               <>
-                <div className="recipe-grid">
+                <div className="recipe-grid" ref={setGridElement}>
                   {pageMatches.map((recipe) => (
                     <RecipeCard
                       key={recipe.id}
