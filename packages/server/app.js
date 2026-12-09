@@ -39,7 +39,10 @@ export function createApp(options) {
   }
 
   const { app, loginLimiter, registerLimiter } = configureServer(options);
-  registerChangePassword(app, User);
+  registerChangePassword(app, User, {
+    sendEmail,
+    appOrigin: options.appOrigin,
+  });
 
   // Returns the signed-in user's public data and favorite recipe IDs.
   app.get('/api/user', async (req, res) => {

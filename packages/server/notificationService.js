@@ -16,7 +16,16 @@ export async function sendNotificationEmail({ to, subject, text }) {
   });
 
   if (error) {
-    throw new Error(error.message);
+    const failure = new Error('Email provider rejected the request.');
+    const message = String(error.message || '').toLowerCase();
+    if (message.includes('testing emails'))
+      failure.name = 'ResendTestRecipientRestriction';
+    else if (message.includes('domain')) failure.name = 'ResendDomainError';
+    else
+      failure.name = /^[a-z_]+$/.test(error.name || '')
+        ? error.name
+        : 'EmailProviderError';
+    throw failure;
   }
 
   return data;
