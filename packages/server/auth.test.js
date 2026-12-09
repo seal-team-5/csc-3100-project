@@ -82,7 +82,7 @@ async function fixture(t, appOrigin = origin) {
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
-  return { request, records, base };
+  return { request, records, base, User };
 }
 
 const registration = {
@@ -316,4 +316,85 @@ test('change password requires authentication and current password, then replace
     (await (await send(cookie, password, 'another password')).json()).error,
     /Google sign-in/
   );
+});
+
+test('hashPassword refuses passwords that are too short, too long or not strings', async () => {
+  for (const bad of [
+    'short',
+    'a'.repeat(73),
+    '😀'.repeat(19),
+    undefined,
+    12345678,
+  ]) {
+    await assert.rejects(hashPassword(bad), /at least 8 characters/);
+  }
+});
+
+test('current user returns 401 once the signed-in account has been deleted', async (t) => {
+  const { request, records } = await fixture(t);
+  await request('/api/auth/register', { method: 'POST', body: registration });
+  const login = await request('/api/auth/login', {
+    method: 'POST',
+    body: { email: registration.email, password },
+  });
+  const cookie = login.headers.get('set-cookie').split(';')[0];
+  assert.equal((await request('/api/auth/me', { cookie })).status, 200);
+  records.length = 0;
+  const response = await request('/api/auth/me', { cookie });
+  assert.equal(response.status, 401);
+  assert.deepEqual(await response.json(), { error: 'Please log in.' });
+});
+
+test('change password reports a conflict when the password changed during the request', async (t) => {
+  const { request, records, User } = await fixture(t);
+  await request('/api/auth/register', { method: 'POST', body: registration });
+  const login = await request('/api/auth/login', {
+    method: 'POST',
+    body: { email: registration.email, password },
+  });
+  const cookie = login.headers.get('set-cookie').split(';')[0];
+  const original = records[0].password;
+  // Simulate another tab saving a new password between the read and the write.
+  User.updateOne = async () => ({ matchedCount: 0 });
+  const response = await request('/api/auth/change-password', {
+    method: 'POST',
+    cookie,
+    body: { currentPassword: password, newPassword: 'new password 123' },
+  });
+  assert.equal(response.status, 409);
+  assert.equal(
+    (await response.json()).error,
+    'Your password changed. Please try again.'
+  );
+  assert.equal(records[0].password, original);
+});
+
+test('oversized bodies get 413 and unexpected errors get a generic 500', async (t) => {
+  const { request, User } = await fixture(t);
+  const tooLarge = await request('/api/auth/login', {
+    method: 'POST',
+    body: { email: 'cook@example.com', password: 'x'.repeat(9000) },
+  });
+  assert.equal(tooLarge.status, 413);
+  assert.deepEqual(await tooLarge.json(), { error: 'Request is too large.' });
+
+  const errors = [];
+  t.mock.method(console, 'error', (...args) => errors.push(args));
+  User.findOne = () => ({
+    select: async () => {
+      throw new Error('connection string mongodb://secret@db');
+    },
+  });
+  const failed = await request('/api/auth/login', {
+    method: 'POST',
+    body: { email: 'cook@example.com', password },
+  });
+  assert.equal(failed.status, 500);
+  const text = await failed.text();
+  assert.deepEqual(JSON.parse(text), {
+    error: 'Something went wrong. Please try again.',
+  });
+  assert.doesNotMatch(text, /secret/);
+  // Only the error name is logged, never the message with database details.
+  assert.doesNotMatch(JSON.stringify(errors), /secret/);
 });

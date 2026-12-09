@@ -217,3 +217,57 @@ test('an empty list clears a saved list', async (t) => {
   ).json();
   assert.deepEqual(settings.dislikes, []);
 });
+
+test('PUT rejects invalid profile fields, filters, lists and notifications without saving', async (t) => {
+  const api = await fixture(t);
+  const user = api.addUser();
+  const cookie = await api.login();
+  const invalid = [
+    { username: '   ' },
+    { servingSize: 0 },
+    { servingSize: 2.5 },
+    { servingSize: 21 },
+    { location: 'x'.repeat(101) },
+    { unitSystem: 'imperial' },
+    { preferredFilters: 'Italian' },
+    { preferredFilters: [null] },
+    { preferredFilters: [{ name: 5, type: 'cuisine' }] },
+    { preferredFilters: [{ name: 'Italian', type: 'x'.repeat(61) }] },
+    {
+      preferredFilters: Array.from({ length: 51 }, (_, i) => ({
+        name: `Filter ${i}`,
+        type: 'cuisine',
+      })),
+    },
+    { dislikes: 'Olives' },
+    { allergies: [42] },
+    { dietaryRestrictions: ['   '] },
+    { dislikes: ['x'.repeat(61)] },
+    { allergies: Array.from({ length: 31 }, (_, i) => `Item ${i}`) },
+    { notifications: null },
+    { notifications: 'off' },
+    // Every notification key must be present and boolean.
+    {
+      notifications: {
+        dailySuggestions: true,
+        groceryItems: 'yes',
+        weeklySummary: false,
+        marketing: false,
+      },
+    },
+    { notifications: { dailySuggestions: true } },
+  ];
+  for (const extra of invalid) {
+    const response = await api.request('/api/settings', {
+      method: 'PUT',
+      cookie,
+      body: { ...validBody, ...extra },
+    });
+    assert.equal(response.status, 400, JSON.stringify(extra));
+    assert.deepEqual(await response.json(), { error: 'Invalid settings.' });
+  }
+  // Nothing from the rejected requests was written.
+  assert.equal(user.settings.servingSize, 2);
+  assert.equal(user.settings.unitSystem, 'us');
+  assert.deepEqual([...user.settings.dislikes], []);
+});

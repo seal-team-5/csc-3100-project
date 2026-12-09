@@ -10,7 +10,8 @@ const password = 'test password for progress';
 const passwordHash = await bcrypt.hash(password, 12);
 const pasta = '000000000000000000000001';
 const soup = '000000000000000000000002';
-
+const stewA = '000000000000000000000003';
+const stewB = '000000000000000000000004';
 
 async function fixture(t, recipeProgress, emailSender) {
   const user = {
@@ -34,6 +35,13 @@ async function fixture(t, recipeProgress, emailSender) {
     }),
   };
   const names = { [pasta]: 'Pasta', [soup]: 'Soup' };
+  // Two recipes share the name "Stew" so legacy name lookups are ambiguous.
+  const catalog = [
+    { _id: pasta, Name: 'Pasta' },
+    { _id: soup, Name: 'Soup' },
+    { _id: stewA, Name: 'Stew' },
+    { _id: stewB, Name: 'Stew' },
+  ];
   const Recipe = {
     findById: async (id) =>
       names[String(id)]
@@ -43,13 +51,26 @@ async function fixture(t, recipeProgress, emailSender) {
             Ingredients: ['Pasta', 'Tomato sauce'],
           }
         : null,
+    findOne: async ({ Name }) =>
+      Object.entries(names)
+        .filter(([, name]) => name === Name)
+        .map(([id, name]) => ({ _id: id, Name: name, Ingredients: [] }))[0] ||
+      null,
+    find: ({ Name }) => ({
+      select: () => ({
+        lean: async () =>
+          catalog.filter((recipe) => Name.$in.includes(recipe.Name)),
+      }),
+    }),
   };
 
   const sentEmails = [];
 
-  const sendEmail = emailSender || (async (email) => {
-    sentEmails.push(email);
-  });
+  const sendEmail =
+    emailSender ||
+    (async (email) => {
+      sentEmails.push(email);
+    });
 
   const server = createApp({
     User,
@@ -209,11 +230,7 @@ test('POST succeeds even when grocery notification email fails', async (t) => {
     throw new Error('Email provider unavailable');
   };
 
-  const { request, login, user } = await fixture(
-    t,
-    [],
-    failingEmailSender
-  );
+  const { request, login, user } = await fixture(t, [], failingEmailSender);
 
   const cookie = await login();
 
@@ -226,4 +243,103 @@ test('POST succeeds even when grocery notification email fails', async (t) => {
   assert.equal(response.status, 200);
   assert.equal(user.recipeProgress.length, 1);
   assert.equal(user.recipeProgress[0].status, 'in-progress');
+});
+
+test('GET /api/recipe-progress requires login', async (t) => {
+  const { request } = await fixture(t, []);
+  assert.equal((await request('/api/recipe-progress')).status, 401);
+});
+
+test('GET returns stored IDs as strings and resolves only unambiguous legacy names', async (t) => {
+  const { request, login } = await fixture(t, [
+    {
+      recipeId: { toString: () => pasta },
+      recipeName: 'Pasta',
+      status: 'completed',
+    },
+    { recipeName: 'Soup', status: 'in-progress' },
+    { recipeName: 'Stew', status: 'completed' },
+    { recipeName: 'Deleted dish', status: 'completed' },
+  ]);
+  const cookie = await login();
+  const response = await request('/api/recipe-progress', { cookie });
+  assert.equal(response.status, 200);
+  const { recipeProgress } = await response.json();
+  assert.deepEqual(
+    recipeProgress.map(({ recipeName, recipeId }) => [recipeName, recipeId]),
+    [
+      ['Pasta', pasta],
+      ['Soup', soup],
+      // Two recipes are named Stew, so the server does not guess.
+      ['Stew', undefined],
+      ['Deleted dish', undefined],
+    ]
+  );
+});
+
+test('POST validates the status, ID and name before touching the database', async (t) => {
+  const { request, login, user, sentEmails } = await fixture(t, []);
+  const cookie = await login();
+  const post = (body) =>
+    request('/api/recipe-progress', { method: 'POST', cookie, body });
+
+  for (const [body, error] of [
+    [{ recipeId: pasta, status: 'abandoned' }, 'Invalid recipe progress.'],
+    [{ recipeId: pasta }, 'Invalid recipe progress.'],
+    [{ recipeId: 'not-an-id', status: 'completed' }, 'Invalid recipe ID.'],
+    [{ recipeId: 42, status: 'completed' }, 'Invalid recipe ID.'],
+    [{ status: 'completed' }, 'A recipe ID or name is required.'],
+    [
+      { recipeName: '   ', status: 'completed' },
+      'A recipe ID or name is required.',
+    ],
+  ]) {
+    const response = await post(body);
+    assert.equal(response.status, 400, JSON.stringify(body));
+    assert.equal((await response.json()).error, error);
+  }
+  assert.deepEqual(user.recipeProgress, []);
+  assert.equal(sentEmails.length, 0);
+});
+
+test('POST returns 404 for an unknown recipe ID or name', async (t) => {
+  const { request, login, user } = await fixture(t, []);
+  const cookie = await login();
+  for (const body of [
+    { recipeId: '0000000000000000000000ff', status: 'completed' },
+    { recipeName: 'Mystery Meal', status: 'completed' },
+  ]) {
+    const response = await request('/api/recipe-progress', {
+      method: 'POST',
+      cookie,
+      body,
+    });
+    assert.equal(response.status, 404);
+  }
+  assert.deepEqual(user.recipeProgress, []);
+});
+
+test('POST by legacy name trims it, then completing sets completedAt', async (t) => {
+  const { request, login, user } = await fixture(t, []);
+  user.settings.notifications.groceryItems = false;
+  const cookie = await login();
+  let response = await request('/api/recipe-progress', {
+    method: 'POST',
+    cookie,
+    body: { recipeName: '  Soup  ', status: 'in-progress' },
+  });
+  assert.equal(response.status, 200);
+  assert.equal(user.recipeProgress.length, 1);
+  assert.equal(user.recipeProgress[0].recipeId, soup);
+  assert.equal(user.recipeProgress[0].completedAt, undefined);
+
+  response = await request('/api/recipe-progress', {
+    method: 'POST',
+    cookie,
+    body: { recipeId: soup, status: 'completed' },
+  });
+  assert.equal(response.status, 200);
+  assert.equal(user.recipeProgress.length, 1);
+  assert.equal(user.recipeProgress[0].status, 'completed');
+  assert.ok(user.recipeProgress[0].completedAt instanceof Date);
 });
