@@ -12,7 +12,8 @@ import { normalizeRecipeFilters } from '../../shared/recipeFilters.ts';
 // Read-only integration check: use actual MongoDB recipes, with no seed or fixtures.
 test('the combined API serves the actual MongoDB recipe collection', async (t) => {
   t.after(() => mongoose.disconnect());
-  await connectDB();
+  const connection = await connectDB();
+  assert.equal(await connectDB(), connection);
   const server = createApp({
     User,
     Recipe,

@@ -1,0 +1,49 @@
+import { once } from 'node:events';
+import { randomBytes } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import MongoStore from 'connect-mongo';
+import mongoose from 'mongoose';
+import { createApp } from '../../packages/server/app.js';
+import Recipe from '../../packages/server/recipeSchema.ts';
+import User from '../../packages/server/userSchema.ts';
+import { createTestDatabase } from '../database.js';
+
+const origin = 'http://127.0.0.1:38080';
+const mongo = await createTestDatabase();
+let server;
+try {
+  await mongoose.connect(mongo.getUri('recipeme_test'));
+  await User.init();
+  const app = createApp({
+    User,
+    Recipe,
+    sessionStore: MongoStore.create({
+      client: mongoose.connection.getClient(),
+    }),
+    sessionSecret: randomBytes(32).toString('hex'),
+    appOrigin: origin,
+    sendEmail: async () => {},
+    clientDirectory:
+      process.env.BROWSER_COVERAGE === '1'
+        ? fileURLToPath(
+            new URL(
+              '../../packages/client/dist-test-coverage/',
+              import.meta.url
+            )
+          )
+        : undefined,
+  });
+  server = app.listen(38080, '127.0.0.1');
+  await once(server, 'listening');
+  await new Promise((resolve) => {
+    process.once('SIGTERM', resolve);
+    process.once('SIGINT', resolve);
+  });
+} finally {
+  if (server) {
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+  }
+  await mongoose.disconnect();
+  await mongo.stop();
+}
