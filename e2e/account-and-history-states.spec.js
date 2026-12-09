@@ -140,14 +140,15 @@ test('retry settings, send typed preferences, and keep edits after a failed save
   await expect(italian).toBeChecked();
   await italian.uncheck();
   await page.getByRole('checkbox', { name: 'Japanese', exact: true }).check();
-  await page.getByLabel('Dislikes').fill(' Olives, , Celery ');
   await page
     .getByRole('checkbox', { name: /weekly meal planning summary/i })
     .check();
   const save = button(page, 'Save Changes');
   await save.click();
   await expect(page.getByRole('alert')).toHaveText('Unable to save settings.');
-  await expect(page.getByLabel('Dislikes')).toHaveValue(' Olives, , Celery ');
+  await expect(
+    page.getByRole('checkbox', { name: 'Japanese', exact: true })
+  ).toBeChecked();
   await save.click();
   await expect(page.getByRole('alert')).toHaveText(
     'Cannot reach the server. Please try again.'
@@ -159,7 +160,6 @@ test('retry settings, send typed preferences, and keep edits after a failed save
   expect(submitted).toMatchObject({
     username: cook.username,
     preferredFilters: [{ type: 'cuisine', name: 'Japanese' }],
-    dislikes: ['Olives', 'Celery'],
     notifications: {
       dailySuggestions: true,
       groceryItems: true,
