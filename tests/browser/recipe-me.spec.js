@@ -3,6 +3,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import { recipeName } from '../database.js';
 import { snapshotCoverage } from './coverage.js';
+import { waitForEmailLink } from './emails.js';
 
 const groceryPrompt =
   'Log in to see the grocery list for your in-progress recipes.';
@@ -34,11 +35,14 @@ test('register, cook a recipe, leave a review, and manage settings', async ({
   await button('Create an account').click();
   await page.getByLabel('Username').fill('Fixture Cook');
   await page.getByLabel('Email', { exact: true }).fill(email);
-  await page.getByLabel('Password', { exact: true }).fill(password);
   await button('Create account').click();
-  await expect(page.getByRole('status')).toHaveText(/Account created/);
+  await expect(page.getByRole('status')).toHaveText(/Check your email/);
+  // Open the confirmation link the server "emailed", then choose a password.
+  await page.goto(await waitForEmailLink(email));
+  await expect(heading('Confirm your email')).toBeVisible();
   await page.getByLabel('Password', { exact: true }).fill(password);
-  await button('Sign in').click();
+  await page.getByLabel('Confirm password').fill(password);
+  await button('Confirm and sign in').click();
   await expect(heading('Hello, Fixture Cook!')).toBeVisible();
 
   await button('Add Filter…').click();

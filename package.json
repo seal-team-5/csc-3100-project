@@ -32,7 +32,7 @@
     "start": "node --env-file=.env packages/server/index.js",
     "dev": "node --watch --env-file=.env packages/server/index.js",
     "dev:demo": "node packages/server/demo.js",
-    "test:reviews:db": "node --env-file=.env --test packages/server/integration/reviews.test.js",
+    "test:reviews:db": "node --env-file-if-exists=.env --test packages/server/integration/reviews.test.js",
     "build:api": "esbuild vercel/entry.js --bundle --platform=node --format=esm --packages=external --outfile=api/index.js",
     "prepare": "git config core.hooksPath .githooks || true"
   },

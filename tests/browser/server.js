@@ -7,8 +7,10 @@ import { createApp } from '../../packages/server/app.js';
 import Recipe from '../../packages/server/recipeSchema.ts';
 import User from '../../packages/server/userSchema.ts';
 import { createTestDatabase } from '../database.js';
+import { recordEmail, resetEmails } from './emails.js';
 
 const origin = 'http://127.0.0.1:38080';
+await resetEmails();
 const mongo = await createTestDatabase();
 let server;
 try {
@@ -22,7 +24,7 @@ try {
     }),
     sessionSecret: randomBytes(32).toString('hex'),
     appOrigin: origin,
-    sendEmail: async () => {},
+    sendEmail: recordEmail,
     clientDirectory:
       process.env.BROWSER_COVERAGE === '1'
         ? fileURLToPath(
