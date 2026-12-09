@@ -1,4 +1,4 @@
-# RecipeMe ![CI](https://github.com/seal-team-5/scheduling-project/actions/workflows/ci-testing.yml/badge.svg)
+# RecipeMe
 
 | Live Deployed Application | [RecipeMe](https://recipe-me-one.vercel.app/) |
 | Project Storyboards | [View Storyboards](https://docs.google.com/presentation/d/1b7oeCzfKdJEQcCVTSTVfzaZrkeR57z2XwsTsLqYWcfw/edit?usp=sharing) |
@@ -11,7 +11,6 @@ RecipeMe is a personalized recipe recommendation application. Users enter their 
 The application generates recipe suggestions based on these preferences.
 
 Features include:
-
 - Personalized recipe recommendations based on user preferences.
 - Grocery lists for each recipe, including nearby stores where ingredients can be purchased.
 - The ability to save favorite recipes.
@@ -210,7 +209,6 @@ The ID is the user's MongoDB user ID.
 `/profile` (and the old `/favorites` URL) redirect a signed-in user to their own profile.
 
 A profile shows:
-
 - Display name
 - Short description
 - Month they joined
@@ -252,14 +250,14 @@ The frontend is served as static files from `packages/client/dist`, and the Expr
 
 Set these environment variables in Vercel under Settings → Environment Variables → Production, then redeploy.
 
-| Variable                | Value                                                           |
-| ----------------------- | --------------------------------------------------------------- |
-| `MONGO_URI`             | MongoDB Atlas connection string, including the database name    |
-| `SESSION_SECRET`        | Random secret, at least 32 bytes                                |
-| `APP_ORIGIN`            | Exact production URL, for example `https://your-app.vercel.app` |
-| `BLOB_READ_WRITE_TOKEN` | Vercel Blob read-write token (enables recipe photo uploads)     |
-| `GOOGLE_CLIENT_ID`      | Optional. Google OAuth client ID (enables Google login)         |
-| `GOOGLE_CLIENT_SECRET`  | Optional. Google OAuth client secret                            |
+| Variable | Value |
+|---|---|
+| `MONGO_URI` | MongoDB Atlas connection string, including the database name |
+| `SESSION_SECRET` | Random secret, at least 32 bytes |
+| `APP_ORIGIN` | Exact production URL, for example `https://your-app.vercel.app` |
+| `BLOB_READ_WRITE_TOKEN` | Vercel Blob read-write token (enables recipe photo uploads) |
+| `GOOGLE_CLIENT_ID` | Optional. Google OAuth client ID (enables Google login) |
+| `GOOGLE_CLIENT_SECRET` | Optional. Google OAuth client secret |
 
 In MongoDB Atlas, open Network Access and allow `0.0.0.0/0`, because Vercel uses changing IP addresses.
 
