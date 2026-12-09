@@ -27,6 +27,7 @@ export type User = {
   passwordResetHash?: string;
   passwordResetExpires?: Date;
   favorites: string[]; /* array of recipe IDs */
+  bio: string;
   recipeProgress: RecipeProgress[];
   generatedRecipes: {
     recipeId: mongoose.Types.ObjectId;
@@ -72,6 +73,7 @@ const userSchema = new Schema<User>(
     passwordResetHash: { type: String, select: false },
     passwordResetExpires: { type: Date, select: false },
     favorites: { type: [String], default: [] },
+    bio: { type: String, default: '', trim: true, maxlength: 500 },
     settings: {
       preferredFilters: {
         type: [

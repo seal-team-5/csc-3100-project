@@ -215,6 +215,8 @@ export default function RecipeDialog({
                     recipeId={id}
                     recipeName={detail.name}
                     canReview={loggedIn === true}
+                    onProfileClick={onClose}
+                    onMessage={(text) => setStatusFeedback({ id, text })}
                   />
                 </section>
               </>

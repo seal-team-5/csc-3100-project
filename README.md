@@ -123,8 +123,35 @@ favorites. The request body must include a valid MongoDB recipe ID:
 
 If the recipe is already saved, the endpoint removes it; otherwise, it adds it.
 The response returns the updated favorites array. Favorites are stored on the
-user document as recipe IDs, while the Favorites page loads recipe summaries
-from `GET /api/recipes?view=summary` and displays recipes with matching IDs.
+user document as recipe IDs and are shown on the user's profile page.
+
+### Profiles
+
+Every user has a profile page at `/profile/<user id>`, where the id is their
+MongoDB user id. `/profile` (and the old `/favorites` URL) redirect a signed-in
+user to their own profile. A profile shows the display name, a short
+description, the month they joined, and their favorite recipes. Profiles are
+public: anyone with the link can view one, so only the username, description,
+member-since date and favorite recipes are exposed (never the email address).
+
+`GET /api/profiles/:id` returns that public data. `isOwn` is true when the
+viewer is signed in as the profile owner. Favorites are returned newest first as
+recipe summaries, and the profile page paginates them.
+
+`GET /api/profiles/:id/reviews?page=1` returns the reviews that user wrote,
+newest first, five per page, with the recipe name and image for each. The
+response includes `total`, `page` and `pageCount`; out-of-range pages are
+clamped to the last page.
+
+`PUT /api/profile` updates the signed-in user's description. The user comes from
+the session, never from the URL, so nobody can edit another person's profile.
+
+```json
+{ "bio": "Weeknight cook. Love spicy food." }
+```
+
+The description is plain text of at most 500 characters; an empty string clears
+it. The display name is changed in Settings.
 
 For an empty database, the optional command below imports real recipes from
 TheMealDB into the configured database. It writes recipe records, so run it only
@@ -217,23 +244,3 @@ does it automatically when server files are part of a commit. It is enabled by
 
 This project follows the Google JavaScript Style Guide (https://google.github.io/styleguide/jsguide.html).
 Code style will be enforced automatically via ESLint and Prettier.
-
-### Dependency security (npm overrides)
-
-`npm audit fix` leaves a few advisories that cannot be fixed by upgrading
-directly, because the packages in between have not released patched versions
-yet. The root `package.json` pins patched versions of the affected packages
-using `overrides`:
-
-- `zod`: `@vercel/blob` pulls in an old copy through `@vercel/oidc` and
-  `@vercel/cli-config`. The override forces `zod@^4.6.6`.
-- `glob` and `minimatch`: pulled in by Jest and its coverage tooling
-  (dev dependencies only). They are overridden only inside the Jest packages,
-  because ESLint and its plugins need an older `minimatch`.
-
-Do not run `npm audit fix --force`. It would downgrade `jest` and
-`@vercel/blob` instead of fixing anything.
-
-When updating dependencies, run `npm install && npm audit`. Once
-`@vercel/blob` and `jest` release versions that depend on the patched packages
-themselves, the matching entries in `overrides` can be deleted.
