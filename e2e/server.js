@@ -4,10 +4,10 @@ import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import MongoStore from 'connect-mongo';
 import mongoose from 'mongoose';
-import { createApp } from '../../packages/server/src/app.js';
-import Recipe from '../../packages/server/src/models/recipeSchema.ts';
-import User from '../../packages/server/src/models/userSchema.ts';
-import { createTestDatabase } from '../helpers/database.js';
+import { createApp } from '../packages/server/src/app.js';
+import Recipe from '../packages/server/src/models/recipeSchema.ts';
+import User from '../packages/server/src/models/userSchema.ts';
+import { createTestDatabase } from '../packages/server/tests/helpers/database.js';
 import { recordEmail, resetEmails } from './emails.js';
 
 const origin = 'http://127.0.0.1:38080';
@@ -30,7 +30,7 @@ try {
       process.env.BROWSER_COVERAGE === '1'
         ? fileURLToPath(
             new URL(
-              '../../packages/client/dist-test-coverage/',
+              '../packages/client/dist-test-coverage/',
               import.meta.url
             )
           )

@@ -1,7 +1,7 @@
 // Creates an in-memory MongoDB with fixture recipes for tests.
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import mongoose from 'mongoose';
-import Recipe from '../../packages/server/src/models/recipeSchema.ts';
+import Recipe from '../../src/models/recipeSchema.ts';
 
 export const recipeName = 'Fixture Tomato Pasta';
 

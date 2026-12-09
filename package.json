@@ -24,7 +24,7 @@
     "test:jest": "NODE_OPTIONS=--experimental-vm-modules jest --runInBand",
     "test:browser": "playwright test",
     "test:browser:coverage": "BROWSER_COVERAGE=1 npm run build && BROWSER_COVERAGE=1 playwright test",
-    "test:coverage:browser-report": "node tests/browser/report-coverage.js",
+    "test:coverage:browser-report": "node e2e/report-coverage.js",
     "test:preview": "node scripts/preview-smoke.js",
     "test:recipes": "node --env-file-if-exists=.env --test packages/server/tests/integration/recipes.test.js",
     "format": "npx prettier . --write",

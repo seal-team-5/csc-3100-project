@@ -1,7 +1,7 @@
 // Runs Node tests against a temporary MongoDB, with optional coverage.
 import { spawn } from 'node:child_process';
 import { mkdir, readdir, readFile } from 'node:fs/promises';
-import { createTestDatabase } from '../tests/helpers/database.js';
+import { createTestDatabase } from '../packages/server/tests/helpers/database.js';
 
 const coverage = process.argv.includes('--coverage');
 const integrationOnly = process.argv.includes('--integration');

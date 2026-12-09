@@ -2,7 +2,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
-  testDir: './tests/browser',
+  testDir: './e2e',
   workers: 2,
   timeout: 45_000,
   outputDir: 'test-results/browser',
@@ -22,7 +22,7 @@ export default defineConfig({
     { name: 'webkit', use: { ...devices['Desktop Safari'] } },
   ],
   webServer: {
-    command: 'node tests/browser/server.js',
+    command: 'node e2e/server.js',
     url: 'http://127.0.0.1:38080/api/recipes?view=summary',
     timeout: 120_000,
     gracefulShutdown: { signal: 'SIGTERM', timeout: 10_000 },

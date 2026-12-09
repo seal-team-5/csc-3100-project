@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
-import { recipeName } from '../helpers/database.js';
+import { recipeName } from '../packages/server/tests/helpers/database.js';
 import { snapshotCoverage } from './coverage.js';
 import { waitForEmailLink } from './emails.js';
 
