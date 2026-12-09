@@ -52,6 +52,8 @@ var userSchema = new Schema(
       // Routes hash passwords before saving; reject accidental plaintext writes.
       match: /^\$2[ab]\$12\$[./A-Za-z0-9]{53}$/
     },
+    passwordResetHash: { type: String, select: false },
+    passwordResetExpires: { type: Date, select: false },
     favorites: { type: [String], default: [] },
     settings: {
       preferredFilters: {
@@ -182,7 +184,7 @@ var recipeSchema = new Schema2(
 var recipeSchema_default = mongoose3.models.Recipe || mongoose3.model("Recipe", recipeSchema);
 
 // packages/server/changePassword.js
-import bcrypt2 from "bcrypt";
+import { createHash, randomBytes } from "node:crypto";
 import { rateLimit } from "express-rate-limit";
 
 // packages/server/password.js
@@ -201,41 +203,81 @@ async function hashPassword(password) {
 }
 
 // packages/server/changePassword.js
-function registerChangePassword(app, User) {
+var tokenHash = (token) => createHash("sha256").update(token).digest("hex");
+function registerChangePassword(app, User, { sendEmail, appOrigin }) {
   const limiter = rateLimit({
     windowMs: 15 * 60 * 1e3,
     limit: 10,
-    skipSuccessfulRequests: true,
     standardHeaders: "draft-8",
     legacyHeaders: false,
     message: { error: "Too many attempts. Try again in 15 minutes." }
   });
-  app.post("/api/auth/change-password", limiter, async (req, res) => {
+  app.post("/api/auth/request-password-change", limiter, async (req, res) => {
     if (!req.session?.userId)
       return res.status(401).json({ error: "Please log in." });
-    const { currentPassword, newPassword } = req.body || {};
-    if (typeof currentPassword !== "string" || !currentPassword || Buffer.byteLength(currentPassword, "utf8") > 72)
-      return res.status(400).json({ error: "Enter your current password." });
-    if (!validPassword(newPassword))
-      return res.status(400).json({
-        error: "New password must be at least 8 characters and no more than 72 UTF-8 bytes."
-      });
     const user = await User.findById(req.session.userId).select("+password");
     if (!user) return res.status(401).json({ error: "Please log in." });
     if (!user.password)
       return res.status(400).json({
         error: "This account uses Google sign-in and does not have a password to change."
       });
-    if (!await bcrypt2.compare(currentPassword, user.password))
-      return res.status(400).json({ error: "Current password is incorrect." });
-    const password = await hashPassword(newPassword);
-    const updated = await User.updateOne(
-      { _id: user._id, password: user.password },
-      { $set: { password } }
+    const token = randomBytes(32).toString("hex");
+    const hash = tokenHash(token);
+    await User.updateOne(
+      { _id: user._id },
+      {
+        $set: {
+          passwordResetHash: hash,
+          passwordResetExpires: new Date(Date.now() + 15 * 60 * 1e3)
+        }
+      }
     );
-    if (!updated.matchedCount)
-      return res.status(409).json({ error: "Your password changed. Please try again." });
-    return res.json({ message: "Password changed." });
+    const link = `${new URL(appOrigin).origin}/reset-password#token=${token}`;
+    try {
+      await sendEmail({
+        to: user.email,
+        subject: "Change your RecipeMe password",
+        text: `Open this link to change your RecipeMe password. It expires in 15 minutes.
+
+${link}
+
+If you did not request this, you can ignore this email.`
+      });
+    } catch (error) {
+      console.error("Password change email failed:", error.name);
+      await User.updateOne(
+        { _id: user._id, passwordResetHash: hash },
+        { $unset: { passwordResetHash: "", passwordResetExpires: "" } }
+      );
+      return res.status(503).json({ error: "Unable to send the email. Please try again." });
+    }
+    return res.json({
+      message: "Check your email for a password change link."
+    });
+  });
+  app.post("/api/auth/reset-password", limiter, async (req, res) => {
+    const { token, newPassword } = req.body || {};
+    if (typeof token !== "string" || !/^[a-f0-9]{64}$/.test(token))
+      return res.status(400).json({ error: "This link is invalid or expired." });
+    if (!validPassword(newPassword))
+      return res.status(400).json({
+        error: "Use at least 8 characters and no more than 72 UTF-8 bytes."
+      });
+    const password = await hashPassword(newPassword);
+    const result = await User.updateOne(
+      {
+        passwordResetHash: tokenHash(token),
+        passwordResetExpires: { $gt: /* @__PURE__ */ new Date() },
+        password: { $exists: true }
+      },
+      {
+        $set: { password },
+        $unset: { passwordResetHash: "", passwordResetExpires: "" }
+      }
+    );
+    if (!result.modifiedCount)
+      return res.status(400).json({ error: "This link is invalid or expired." });
+    return res.json({ message: "Password changed. You can now sign in." });
   });
 }
 
@@ -713,20 +755,27 @@ async function sendNotificationEmail({ to, subject, text }) {
     text
   });
   if (error) {
-    throw new Error(error.message);
+    const failure = new Error("Email provider rejected the request.");
+    const message = String(error.message || "").toLowerCase();
+    if (message.includes("testing emails"))
+      failure.name = "ResendTestRecipientRestriction";
+    else if (message.includes("domain")) failure.name = "ResendDomainError";
+    else
+      failure.name = /^[a-z_]+$/.test(error.name || "") ? error.name : "EmailProviderError";
+    throw failure;
   }
   return data;
 }
 
 // packages/server/app.js
 import { handleUpload } from "@vercel/blob/client";
-import bcrypt3 from "bcrypt";
+import bcrypt2 from "bcrypt";
 
 // packages/server/googleAuth.js
 import {
-  createHash,
+  createHash as createHash2,
   createHmac,
-  randomBytes,
+  randomBytes as randomBytes2,
   timingSafeEqual
 } from "node:crypto";
 var AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
@@ -796,9 +845,9 @@ function registerGoogleAuth(app, {
   };
   app.get("/api/auth/google", (req, res) => {
     if (!enabled) return res.redirect("/login?error=google_unavailable");
-    const state = randomBytes(16).toString("base64url");
-    const nonce = randomBytes(16).toString("base64url");
-    const verifier = randomBytes(32).toString("base64url");
+    const state = randomBytes2(16).toString("base64url");
+    const nonce = randomBytes2(16).toString("base64url");
+    const verifier = randomBytes2(32).toString("base64url");
     const payload = Buffer.from(
       JSON.stringify({
         state,
@@ -818,7 +867,7 @@ function registerGoogleAuth(app, {
       scope: "openid email profile",
       state,
       nonce,
-      code_challenge: createHash("sha256").update(verifier).digest("base64url"),
+      code_challenge: createHash2("sha256").update(verifier).digest("base64url"),
       code_challenge_method: "S256",
       prompt: "select_account"
     });
@@ -970,7 +1019,15 @@ function finishServer(app, { clientDirectory = publicDirectory } = {}) {
   );
   app.use(express.static(clientDirectory));
   app.get(
-    ["/", "/login", "/grocery-list", "/history", "/favorites", "/settings"],
+    [
+      "/",
+      "/login",
+      "/reset-password",
+      "/grocery-list",
+      "/history",
+      "/favorites",
+      "/settings"
+    ],
     (_req, res) => {
       res.sendFile("index.html", { root: clientDirectory });
     }
@@ -987,7 +1044,7 @@ function finishServer(app, { clientDirectory = publicDirectory } = {}) {
 }
 
 // packages/server/app.js
-var dummyHash = await bcrypt3.hash(
+var dummyHash = await bcrypt2.hash(
   "unused-password-for-timing-only",
   BCRYPT_ROUNDS
 );
@@ -1003,7 +1060,10 @@ function createApp(options) {
     return User.findById(req.session.userId);
   }
   const { app, loginLimiter, registerLimiter } = configureServer(options);
-  registerChangePassword(app, User);
+  registerChangePassword(app, User, {
+    sendEmail,
+    appOrigin: options.appOrigin
+  });
   app.get("/api/user", async (req, res) => {
     const user = await getAuthenticatedUser(req);
     if (!user) {
@@ -1333,7 +1393,7 @@ function createApp(options) {
       return res.status(401).json({ error: "Invalid email or password." });
     }
     const user = await User.findOne({ email }).select("+password");
-    const matches = await bcrypt3.compare(password, user?.password || dummyHash);
+    const matches = await bcrypt2.compare(password, user?.password || dummyHash);
     if (!user || !matches) {
       return res.status(401).json({ error: "Invalid email or password." });
     }
