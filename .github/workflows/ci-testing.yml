@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -25,7 +28,6 @@ jobs:
           --health-retries 12
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -34,40 +36,32 @@ jobs:
             package-lock.json
             packages/client/package-lock.json
 
-      - name: Install root dependencies
-        run: npm ci
-
-      - name: Install client dependencies
-        run: npm --prefix packages/client ci
-
-      # .env is gitignored, so create it for CI. Preferred: store the full
-      # contents of your .env in a repo secret named ENV_FILE. If that secret
-      # is not set, fall back to .env.example with a generated session secret.
-      - name: Create .env file
-        env:
-          ENV_FILE: ${{ secrets.ENV_FILE }}
+      - name: Install dependencies
         run: |
-          if [ -n "$ENV_FILE" ]; then
-            printf '%s\n' "$ENV_FILE" > .env
-          else
-            cp .env.example .env
-            sed -i "s/^SESSION_SECRET=.*/SESSION_SECRET=$(openssl rand -hex 32)/" .env
-          fi
+          npm ci
+          npm --prefix packages/client ci
 
-      - name: Lint
-        run: npm run lint
+      - name: ESLint and Oxlint
+        run: |
+          npx --no-install eslint .
+          npm --prefix packages/client run lint
+
+      - name: Prettier
+        run: npx --no-install prettier --check .
         continue-on-error: true
-
-      - name: Server and client unit tests
-        run: npm test
 
       - name: Build client
         run: npm run build
 
-      - name: Build backend
-        run: npm run build:api
+      - name: Verify checked-in API bundle
+        run: |
+          npm run build:api
+          git diff --exit-code -- api/index.js
 
-      - name: MongoDB integration tests
+      - name: Node unit, HTTP, and isolated MongoDB integration tests
+        run: npm run test:coverage
+
+      - name: MongoDB integration tests (service container)
         env:
           MONGO_URI: mongodb://127.0.0.1:27017/recipeme_ci
         run: |
@@ -82,3 +76,50 @@ jobs:
           '
           npm run test:recipes
           npm run test:reviews:db
+
+      - name: Jest assignment tests
+        if: ${{ !cancelled() }}
+        run: npm run test:jest
+
+      - name: Upload Node tests and coverage
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: node-tests-and-coverage
+          path: test-results/node/
+
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            packages/client/package-lock.json
+
+      - name: Install dependencies and browsers
+        run: |
+          npm ci
+          npm --prefix packages/client ci
+          npx --no-install playwright install --with-deps chromium firefox webkit
+
+      - name: Browser workflows and accessibility scans
+        run: npm run test:browser:coverage
+
+      - name: Generate client coverage report
+        if: ${{ !cancelled() && (success() || hashFiles('test-results/browser/**/source-coverage-*.json') != '') }}
+        run: npm run test:coverage:browser-report
+
+      - name: Upload browser test and coverage reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-tests-and-coverage
+          path: |
+            playwright-report/
+            test-results/playwright.json
+            test-results/browser/
+            test-results/browser-coverage/

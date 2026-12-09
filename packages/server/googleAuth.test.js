@@ -1,10 +1,21 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHmac } from 'node:crypto';
 import session from 'express-session';
 import { createApp } from './app.js';
 
 const origin = 'http://localhost:3000';
 const clientId = 'test-client-id';
+const sessionSecret = 'test-secret-only-with-more-than-32-bytes';
+
+// Builds a flow cookie with a valid signature, so tests can reach the checks
+// that run after the signature is verified.
+function signedFlowCookie(payload) {
+  const signature = createHmac('sha256', sessionSecret)
+    .update(`google-oauth:${payload}`)
+    .digest('base64url');
+  return `recipeme.oauth=${payload}.${signature}`;
+}
 
 function idToken(claims) {
   const body = Buffer.from(JSON.stringify(claims)).toString('base64url');
@@ -13,7 +24,7 @@ function idToken(claims) {
 
 async function fixture(
   t,
-  { configured = true, claims = {}, tokenOk = true } = {}
+  { configured = true, claims = {}, tokenOk = true, tokenBody, tokenError } = {}
 ) {
   const records = [];
   const User = {
@@ -34,7 +45,9 @@ async function fixture(
   };
   let nonce;
   const fetchImpl = async (_url, init) => {
+    if (tokenError) throw tokenError;
     if (!tokenOk) return { ok: false };
+    if (tokenBody) return { ok: true, json: async () => tokenBody };
     assert.ok(init.body.get('code_verifier'));
     return {
       ok: true,
@@ -56,7 +69,7 @@ async function fixture(
   const server = createApp({
     User,
     sessionStore: new session.MemoryStore(),
-    sessionSecret: 'test-secret-only-with-more-than-32-bytes',
+    sessionSecret,
     appOrigin: origin,
     googleClientId: configured ? clientId : undefined,
     googleClientSecret: configured ? 'test-secret' : undefined,
@@ -233,4 +246,71 @@ test('user cancelling on Google returns a friendly error', async (t) => {
     response.headers.get('location'),
     '/login?error=google_cancelled'
   );
+});
+test('callback rejects a signed flow cookie that is expired or not valid JSON', async (t) => {
+  const { get, records } = await fixture(t);
+  const callback = '/api/auth/google/callback?code=abc&state=s';
+  const expired = Buffer.from(
+    JSON.stringify({
+      state: 's',
+      nonce: 'n',
+      verifier: 'v',
+      exp: Date.now() - 1,
+    })
+  ).toString('base64url');
+  const notJson = Buffer.from('{not json').toString('base64url');
+  for (const cookie of [signedFlowCookie(expired), signedFlowCookie(notJson)]) {
+    const response = await get(callback, cookie);
+    assert.equal(response.status, 302);
+    assert.equal(
+      response.headers.get('location'),
+      '/login?error=google_failed'
+    );
+  }
+  assert.equal(records.length, 0);
+});
+
+test('callback rejects a missing or malformed id_token', async (t) => {
+  for (const tokenBody of [
+    {},
+    { id_token: 'no-dots-here' },
+    { id_token: 'header.%%%not-base64-json%%%.signature' },
+    { id_token: 42 },
+  ]) {
+    const f = await fixture(t, { tokenBody });
+    const flow = await f.start();
+    const response = await f.get(
+      `/api/auth/google/callback?code=abc&state=${flow.state}`,
+      flow.cookie
+    );
+    assert.equal(
+      response.headers.get('location'),
+      '/login?error=google_failed',
+      JSON.stringify(tokenBody)
+    );
+    assert.equal(f.records.length, 0);
+  }
+});
+
+test('callback fails safely when Google cannot be reached', async (t) => {
+  const logged = [];
+  t.mock.method(console, 'error', (...args) => logged.push(args));
+  const f = await fixture(t, {
+    tokenError: Object.assign(new Error('connect ETIMEDOUT secret-host'), {
+      name: 'TimeoutError',
+    }),
+  });
+  const flow = await f.start();
+  const response = await f.get(
+    `/api/auth/google/callback?code=abc&state=${flow.state}`,
+    flow.cookie
+  );
+  assert.equal(response.headers.get('location'), '/login?error=google_failed');
+  // The one-time flow cookie is cleared so it cannot be replayed.
+  assert.match(response.headers.get('set-cookie'), /recipeme\.oauth=;/);
+  assert.equal(
+    response.headers.getSetCookie().some((c) => c.startsWith('recipeme.sid')),
+    false
+  );
+  assert.deepEqual(logged, [['Google sign-in failed:', 'TimeoutError']]);
 });

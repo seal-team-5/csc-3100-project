@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  compareByRating,
   resultFor,
   getRecipeResult,
   isAvoidFilter,
@@ -204,4 +205,39 @@ test('normalizeAvoidFilters dedupes and leaves other filters alone', () => {
     [avoid('Gluten'), italian]
   );
   assert.deepEqual(normalizeAvoidFilters([]), []);
+});
+
+const rated = (
+  name: string,
+  averageRating?: number | null,
+  reviewCount?: number
+): RecipeSummary => ({ ...recipe(name, []), averageRating, reviewCount });
+
+test('compareByRating sorts by rating, then review count, then name, with unrated last', () => {
+  const sorted = [
+    rated('Unrated', null, 0),
+    rated('Missing rating'),
+    rated('Zero stars', 0, 1),
+    rated('Toast', 4.5, 2),
+    rated('Bagel', 4.5, 10),
+    rated('Apple pie', 4.5, 2),
+    rated('Five', 5, 1),
+  ].sort(compareByRating);
+  assert.deepEqual(
+    sorted.map((item) => item.name),
+    [
+      'Five',
+      'Bagel', // same rating, more reviews
+      'Apple pie', // same rating and reviews, alphabetical
+      'Toast',
+      'Zero stars', // a real 0 rating still beats no rating
+      'Missing rating',
+      'Unrated',
+    ]
+  );
+});
+
+test('compareByRating returns 0 only for identical ranking keys', () => {
+  assert.equal(compareByRating(rated('Same', 3, 1), rated('Same', 3, 1)), 0);
+  assert.ok(compareByRating(rated('A', 3), rated('A', 3, 1)) > 0);
 });

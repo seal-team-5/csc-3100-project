@@ -92,7 +92,7 @@ async function fixture(t, appOrigin = origin) {
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
-  return { request, records, base, emails };
+  return { request, records, base, emails, User };
 }
 
 const registration = {
@@ -413,6 +413,63 @@ test('password changes require a single-use email link', async (t) => {
       .error,
     /Google sign-in/
   );
+});
+
+test('hashPassword refuses passwords that are too short, too long or not strings', async () => {
+  for (const bad of [
+    'short',
+    'a'.repeat(73),
+    '😀'.repeat(19),
+    undefined,
+    12345678,
+  ]) {
+    await assert.rejects(hashPassword(bad), /at least 8 characters/);
+  }
+});
+
+test('current user returns 401 once the signed-in account has been deleted', async (t) => {
+  const { request, records, emails } = await fixture(t);
+  await registerAndVerify(request, emails);
+  const login = await request('/api/auth/login', {
+    method: 'POST',
+    body: { email: registration.email, password },
+  });
+  const cookie = login.headers.get('set-cookie').split(';')[0];
+  assert.equal((await request('/api/auth/me', { cookie })).status, 200);
+  records.length = 0;
+  const response = await request('/api/auth/me', { cookie });
+  assert.equal(response.status, 401);
+  assert.deepEqual(await response.json(), { error: 'Please log in.' });
+});
+
+test('oversized bodies get 413 and unexpected errors get a generic 500', async (t) => {
+  const { request, User } = await fixture(t);
+  const tooLarge = await request('/api/auth/login', {
+    method: 'POST',
+    body: { email: 'cook@example.com', password: 'x'.repeat(9000) },
+  });
+  assert.equal(tooLarge.status, 413);
+  assert.deepEqual(await tooLarge.json(), { error: 'Request is too large.' });
+
+  const errors = [];
+  t.mock.method(console, 'error', (...args) => errors.push(args));
+  User.findOne = () => ({
+    select: async () => {
+      throw new Error('connection string mongodb://secret@db');
+    },
+  });
+  const failed = await request('/api/auth/login', {
+    method: 'POST',
+    body: { email: 'cook@example.com', password },
+  });
+  assert.equal(failed.status, 500);
+  const text = await failed.text();
+  assert.deepEqual(JSON.parse(text), {
+    error: 'Something went wrong. Please try again.',
+  });
+  assert.doesNotMatch(text, /secret/);
+  // Only the error name is logged, never the message with database details.
+  assert.doesNotMatch(JSON.stringify(errors), /secret/);
 });
 
 test('expired and replaced password change links cannot be used', async (t) => {

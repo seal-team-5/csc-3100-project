@@ -194,3 +194,49 @@ test('fields removed from the settings page are ignored', async (t) => {
   assert.equal(stored.unitSystem, undefined);
   assert.equal(stored.allergies, undefined);
 });
+
+test('PUT rejects an invalid username, filters or notifications without saving', async (t) => {
+  const api = await fixture(t);
+  const user = api.addUser();
+  const cookie = await api.login();
+  const invalid = [
+    { username: '   ' },
+    { username: 42 },
+    { username: 'x'.repeat(81) },
+    { preferredFilters: 'Italian' },
+    { preferredFilters: [null] },
+    { preferredFilters: [{ name: 5, type: 'cuisine' }] },
+    { preferredFilters: [{ name: 'Italian', type: 'x'.repeat(61) }] },
+    {
+      preferredFilters: Array.from({ length: 51 }, (_, i) => ({
+        name: `Filter ${i}`,
+        type: 'cuisine',
+      })),
+    },
+    { notifications: null },
+    { notifications: 'off' },
+    // Every notification key must be present and boolean.
+    {
+      notifications: {
+        dailySuggestions: true,
+        groceryItems: 'yes',
+        weeklySummary: false,
+        marketing: false,
+      },
+    },
+    { notifications: { dailySuggestions: true } },
+  ];
+  for (const extra of invalid) {
+    const response = await api.request('/api/settings', {
+      method: 'PUT',
+      cookie,
+      body: { ...validBody, ...extra },
+    });
+    assert.equal(response.status, 400, JSON.stringify(extra));
+    assert.deepEqual(await response.json(), { error: 'Invalid settings.' });
+  }
+  // Nothing from the rejected requests was written.
+  assert.equal(user.username, 'Test Cook');
+  assert.deepEqual([...user.settings.preferredFilters], []);
+  assert.equal(user.settings.notifications.groceryItems, true);
+});
