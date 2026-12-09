@@ -1,3 +1,4 @@
+// Browser tests for account, history and login-guard screens.
 import { expect, test } from '@playwright/test';
 import { snapshotCoverage } from './coverage.js';
 

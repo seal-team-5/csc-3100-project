@@ -1,3 +1,4 @@
+// Settings page: allergen filters, notifications and account actions.
 import ChangePassword from '../components/ChangePassword';
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';

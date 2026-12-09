@@ -1,3 +1,4 @@
+// Page for requesting and completing a password reset.
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link } from 'react-router-dom';

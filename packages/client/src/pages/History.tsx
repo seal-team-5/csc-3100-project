@@ -1,3 +1,4 @@
+// Page showing recipes the user generated, cooked and reviewed.
 import { useEffect, useRef, useState } from 'react';
 import RecipeReview from './RecipeReview';
 import RecipeCard from '../components/RecipeCard';

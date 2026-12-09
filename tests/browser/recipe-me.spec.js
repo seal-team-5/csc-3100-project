@@ -1,7 +1,8 @@
+// Browser tests for the main recipe flows, with accessibility scans.
 import { randomUUID } from 'node:crypto';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
-import { recipeName } from '../database.js';
+import { recipeName } from '../helpers/database.js';
 import { snapshotCoverage } from './coverage.js';
 import { waitForEmailLink } from './emails.js';
 

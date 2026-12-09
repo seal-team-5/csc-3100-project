@@ -1,3 +1,4 @@
+// Login and sign-up page, including Google sign-in.
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';

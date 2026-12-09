@@ -1,3 +1,4 @@
+// Top-level React component: defines the router and page routes.
 import { useEffect, useState } from 'react';
 import {
   createBrowserRouter,

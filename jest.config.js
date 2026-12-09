@@ -1,6 +1,7 @@
+// Jest config for the TA 7 database tests (SWC transform for TypeScript).
 export default {
   testEnvironment: 'node',
-  testMatch: ['<rootDir>/packages/server/ta7/**/*.test.js'],
+  testMatch: ['<rootDir>/packages/server/tests/ta7/**/*.test.js'],
 
   extensionsToTreatAsEsm: ['.ts'],
 

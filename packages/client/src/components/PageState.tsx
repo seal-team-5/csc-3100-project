@@ -1,3 +1,4 @@
+// Shared loading, error and empty state components used by every page.
 /*
 Shared loading, error, and empty states so every page looks and behaves the
 same way while data is loading, when a request fails, or when there is

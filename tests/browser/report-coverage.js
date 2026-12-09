@@ -1,3 +1,4 @@
+// Builds the client coverage report from Playwright data.
 import { readFile, readdir } from 'node:fs/promises';
 import { relative, resolve } from 'node:path';
 import coverage from 'istanbul-lib-coverage';

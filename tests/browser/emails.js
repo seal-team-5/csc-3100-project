@@ -1,3 +1,4 @@
+// Helper that records test emails so browser tests can open the links.
 import { appendFile, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';

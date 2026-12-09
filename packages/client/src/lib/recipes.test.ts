@@ -1,3 +1,4 @@
+// Unit tests for recipe types, filtering and result helpers.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {

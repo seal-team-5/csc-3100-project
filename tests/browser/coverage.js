@@ -1,3 +1,4 @@
+// Helper that saves client code coverage from Playwright pages.
 import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { test } from '@playwright/test';

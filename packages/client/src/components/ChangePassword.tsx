@@ -1,3 +1,4 @@
+// Form that lets a signed-in user change their password.
 import { useState } from 'react';
 import './ChangePassword.css';
 

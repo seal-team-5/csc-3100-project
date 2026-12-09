@@ -1,3 +1,4 @@
+// Dialog for creating a recipe, including photo upload to Vercel Blob.
 import { LOGIN_REQUIRED } from '../lib/auth';
 import { FILTER_GROUPS } from '../../../shared/recipeFilters';
 import { upload } from '@vercel/blob/client';

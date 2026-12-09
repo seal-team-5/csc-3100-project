@@ -121,7 +121,7 @@ Reload the page to pick up later database changes.
 For an empty database, the optional command below imports real recipes from TheMealDB into the configured database. It writes recipe records, so run it only when you intend to populate that database:
 
 ```bash
-npx tsx packages/server/seed.ts
+npx tsx packages/server/scripts/seed.ts
 ```
 
 ---
@@ -294,7 +294,7 @@ The recipe stores only the resulting `https://` image URL in its Image field, so
 
 Run `npm install` and `npm --prefix packages/client install` to install dependencies.
 
-The Content-Security-Policy in `packages/server/serverSetup.js` allows `blob:` images (for the local preview) and connections to `vercel.com` and `*.vercel-storage.com` (for the upload itself).
+The Content-Security-Policy in `packages/server/src/config/serverSetup.js` allows `blob:` images (for the local preview) and connections to `vercel.com` and `*.vercel-storage.com` (for the upload itself).
 
 Do not use the Vercel OIDC token for this: `handleUpload` requires a read-write token.
 

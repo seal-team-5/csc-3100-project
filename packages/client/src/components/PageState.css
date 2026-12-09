@@ -1,3 +1,4 @@
+/* Styles for the loading, error and empty state boxes. */
 .state-box {
   display: flex;
   flex-direction: column;

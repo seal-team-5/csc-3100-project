@@ -1,3 +1,4 @@
+// Combines ingredients from several recipes into one grocery list.
 export type RecipeGroup = { name: string; ingredients: string[] };
 
 export type CombinedIngredient = {

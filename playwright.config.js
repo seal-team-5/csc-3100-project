@@ -1,3 +1,4 @@
+// Playwright config for browser tests: browsers, test server and reporters.
 import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({

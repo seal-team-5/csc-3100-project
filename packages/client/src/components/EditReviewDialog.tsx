@@ -1,3 +1,4 @@
+// Dialog for editing your own review of a recipe.
 /*
 Dialog for editing your own review of a recipe, used on the profile page.
 Saves with the same PUT /api/recipes/:id/reviews call as the recipe dialog.

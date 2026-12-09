@@ -1,3 +1,4 @@
+// Page-number navigation (Previous, 1 2 3 ... N, Next).
 // Page-number navigation: Previous, 1 2 3 … N, Next.
 function pageItems(current: number, total: number): (number | 'gap')[] {
   const pages = new Set(

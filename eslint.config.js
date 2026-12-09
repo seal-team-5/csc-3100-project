@@ -1,3 +1,4 @@
+// ESLint flat config: lint rules and ignored folders for the whole repo.
 import js from '@eslint/js';
 import globals from 'globals';
 import react from 'eslint-plugin-react';

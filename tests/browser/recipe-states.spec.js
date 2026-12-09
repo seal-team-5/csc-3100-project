@@ -1,3 +1,4 @@
+// Browser tests for recipe dialog states and actions.
 import { expect, test } from '@playwright/test';
 import { snapshotCoverage } from './coverage.js';
 

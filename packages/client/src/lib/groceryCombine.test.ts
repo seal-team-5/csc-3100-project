@@ -1,3 +1,4 @@
+// Unit tests for merging ingredient lists into a grocery list.
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { combineIngredients } from './groceryCombine.ts';

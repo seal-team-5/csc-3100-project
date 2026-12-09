@@ -1,3 +1,4 @@
+// 404 page shown for unknown routes.
 import { EmptyState, EmptyStateLink } from '../components/PageState.tsx';
 
 export default function NotFound() {

@@ -2,7 +2,7 @@
 import mongoose4 from "mongoose";
 import MongoStore from "connect-mongo";
 
-// packages/server/database.ts
+// packages/server/src/db/database.ts
 import "dotenv/config";
 import mongoose from "mongoose";
 var connection;
@@ -27,7 +27,7 @@ async function connectDB() {
   }
 }
 
-// packages/server/userSchema.ts
+// packages/server/src/models/userSchema.ts
 import mongoose2, { Schema } from "mongoose";
 var userSchema = new Schema(
   {
@@ -118,7 +118,7 @@ var userSchema = new Schema(
 );
 var userSchema_default = mongoose2.models.User || mongoose2.model("User", userSchema);
 
-// packages/server/recipeSchema.ts
+// packages/server/src/models/recipeSchema.ts
 import mongoose3, { Schema as Schema2 } from "mongoose";
 var reviewSchema = new Schema2(
   {
@@ -190,10 +190,10 @@ var recipeSchema = new Schema2(
 );
 var recipeSchema_default = mongoose3.models.Recipe || mongoose3.model("Recipe", recipeSchema);
 
-// packages/server/signup.js
+// packages/server/src/routes/signup.js
 import { createHmac, timingSafeEqual } from "node:crypto";
 
-// packages/server/password.js
+// packages/server/src/utils/password.js
 import bcrypt from "bcrypt";
 var BCRYPT_ROUNDS = 12;
 function validPassword(password) {
@@ -208,7 +208,7 @@ async function hashPassword(password) {
   return bcrypt.hash(password, BCRYPT_ROUNDS);
 }
 
-// packages/server/signup.js
+// packages/server/src/routes/signup.js
 var LINK_LIFETIME_MS = 30 * 60 * 1e3;
 function signature(payload, secret) {
   return createHmac("sha256", secret).update(`signup:${payload}`).digest("base64url");
@@ -319,7 +319,7 @@ If you did not request this, you can ignore this email.`
   });
 }
 
-// packages/server/changePassword.js
+// packages/server/src/routes/changePassword.js
 import { createHash, randomBytes } from "node:crypto";
 import { rateLimit } from "express-rate-limit";
 var tokenHash = (token) => createHash("sha256").update(token).digest("hex");
@@ -818,7 +818,7 @@ function normalizeRecipeFilters(filters, { includeDiet = true } = {}) {
   );
 }
 
-// packages/server/recipeInput.js
+// packages/server/src/utils/recipeInput.js
 function recipeInput(body = {}) {
   const { name, image = "", ingredients, instructions, filters = [] } = body;
   const text = (value, max) => typeof value === "string" && value.trim().length > 0 && value.length <= max;
@@ -860,7 +860,7 @@ function recipeInput(body = {}) {
   };
 }
 
-// packages/server/notificationService.js
+// packages/server/src/services/notificationService.js
 import { Resend } from "resend";
 async function sendNotificationEmail({ to, subject, text }) {
   if (!process.env.RESEND_API_KEY || !process.env.EMAIL_FROM) {
@@ -886,11 +886,11 @@ async function sendNotificationEmail({ to, subject, text }) {
   return data;
 }
 
-// packages/server/app.js
+// packages/server/src/app.js
 import { handleUpload } from "@vercel/blob/client";
 import bcrypt2 from "bcrypt";
 
-// packages/server/googleAuth.js
+// packages/server/src/routes/googleAuth.js
 import {
   createHash as createHash2,
   createHmac as createHmac2,
@@ -1053,13 +1053,13 @@ function registerGoogleAuth(app, {
   });
 }
 
-// packages/server/serverSetup.js
+// packages/server/src/config/serverSetup.js
 import express from "express";
 import session from "express-session";
 import { rateLimit as rateLimit2 } from "express-rate-limit";
 import { fileURLToPath } from "node:url";
 var publicDirectory = fileURLToPath(
-  new URL("../client/dist/", import.meta.url)
+  new URL("../../../client/dist/", import.meta.url)
 );
 var cookieName = "recipeme.sid";
 var cookieOptions = { httpOnly: true, sameSite: "strict", path: "/" };
@@ -1164,7 +1164,7 @@ function finishServer(app, { clientDirectory = publicDirectory } = {}) {
   return app;
 }
 
-// packages/server/app.js
+// packages/server/src/app.js
 var dummyHash = await bcrypt2.hash(
   "unused-password-for-timing-only",
   BCRYPT_ROUNDS

@@ -1,3 +1,4 @@
+// Browser tests for password flows and error handling.
 import { expect, test } from '@playwright/test';
 import { snapshotCoverage } from './coverage.js';
 
