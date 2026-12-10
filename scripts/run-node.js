@@ -33,6 +33,7 @@ const unit = [
   ).filter(
     (file) => !file.includes('/integration/') && !file.includes('/ta7/')
   ),
+  ...(await filesIn('packages/shared', (name) => name.endsWith('.test.js'))),
   ...(await filesIn('packages/client/src', (name) =>
     name.endsWith('.test.ts')
   )),

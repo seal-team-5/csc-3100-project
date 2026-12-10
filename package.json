@@ -27,6 +27,7 @@
     "test:coverage:browser-report": "node e2e/report-coverage.js",
     "test:preview": "node scripts/preview-smoke.js",
     "test:recipes": "node --env-file-if-exists=.env --test packages/server/tests/integration/recipes.test.js",
+    "test:all": "npm run test:coverage && npm run test:jest && npm run test:browser:coverage",
     "format": "npx prettier . --write",
     "lint": "npx eslint . && npx prettier --check .",
     "start": "node --env-file=.env packages/server/src/index.js",
