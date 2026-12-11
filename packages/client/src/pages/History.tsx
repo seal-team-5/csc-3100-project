@@ -131,8 +131,6 @@ export default function History() {
     return () => controller.abort();
   }, [attempt]);
 
-
-
   // Keep the opened form visible, including in a long history list.
   useEffect(() => {
     if (!selected) return;
@@ -337,29 +335,26 @@ export default function History() {
           !generatedError &&
           (generated.length ? (
             <>
-              <div
-                className="recipe-grid"
-                id="generated-recipe-list"
-              >
+              <div className="recipe-grid" id="generated-recipe-list">
                 {generated
                   .slice(
-                  (suggestionsPage - 1) * suggestionsPerPage,
-                  suggestionsPage * suggestionsPerPage
-                )
-                .map((item, index) => (
-                  <RecipeCard
-                    key={item.recipeId + '-' + index}
-                    recipe={
-                      recipesById.get(item.recipeId) ?? {
-                        id: item.recipeId,
-                        name: item.recipeName,
-                        image: item.image,
-                        filters: [],
+                    (suggestionsPage - 1) * suggestionsPerPage,
+                    suggestionsPage * suggestionsPerPage
+                  )
+                  .map((item, index) => (
+                    <RecipeCard
+                      key={item.recipeId + '-' + index}
+                      recipe={
+                        recipesById.get(item.recipeId) ?? {
+                          id: item.recipeId,
+                          name: item.recipeName,
+                          image: item.image,
+                          filters: [],
+                        }
                       }
-                    }
-                    onOpen={setOpenedRecipe}
-                  />
-                ))}
+                      onOpen={setOpenedRecipe}
+                    />
+                  ))}
               </div>
               <Pagination
                 page={suggestionsPage}

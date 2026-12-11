@@ -6,7 +6,12 @@ import { useEffect, useRef, useState } from 'react';
 import type { ChangeEvent, FormEvent } from 'react';
 import type { Recipe, RecipeFilter } from '../lib/recipes';
 
-const ACCEPTED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+const ACCEPTED_IMAGE_TYPES = [
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/gif',
+];
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // keep in sync with api/upload-image.ts
 
 export default function CreateRecipeDialog({
@@ -99,7 +104,7 @@ export default function CreateRecipeDialog({
       setError('Choose at least one preference filter.');
       return;
     }
-    
+
     submitting.current = true;
     setSaving(true);
     setError('');

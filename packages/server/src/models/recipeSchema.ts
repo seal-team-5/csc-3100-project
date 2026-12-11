@@ -26,7 +26,6 @@ export type Recipe = {
   Instructions: string[];
   Filters: Filter[];
   Reviews: Review[];
-  
 };
 
 const reviewSchema = new Schema<Review>(

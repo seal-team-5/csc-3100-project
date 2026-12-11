@@ -190,8 +190,173 @@ var recipeSchema = new Schema2(
 );
 var recipeSchema_default = mongoose3.models.Recipe || mongoose3.model("Recipe", recipeSchema);
 
-// packages/server/src/routes/signup.js
-import { createHmac, timingSafeEqual } from "node:crypto";
+// packages/server/src/config/serverSetup.js
+import express from "express";
+import session from "express-session";
+import { rateLimit } from "express-rate-limit";
+import { fileURLToPath } from "node:url";
+var publicDirectory = fileURLToPath(
+  new URL("../../../client/dist/", import.meta.url)
+);
+var cookieName = "recipeme.sid";
+var cookieOptions = { httpOnly: true, sameSite: "strict", path: "/" };
+function configureServer({
+  sessionStore,
+  sessionSecret,
+  appOrigin,
+  production = false
+}) {
+  if (!sessionSecret || Buffer.byteLength(sessionSecret) < 32) {
+    throw new Error("SESSION_SECRET must contain at least 32 bytes.");
+  }
+  const origin = new URL(appOrigin).origin;
+  if (production && !origin.startsWith("https://")) {
+    throw new Error("Production APP_ORIGIN must use HTTPS.");
+  }
+  const app = express();
+  app.disable("x-powered-by");
+  app.use((req, res, next) => {
+    res.set({
+      "X-Content-Type-Options": "nosniff",
+      "Referrer-Policy": "no-referrer",
+      "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https: blob:; connect-src 'self' https://vercel.com https://*.vercel-storage.com; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+    });
+    if (production) res.set("Strict-Transport-Security", "max-age=31536000");
+    return next();
+  });
+  app.use("/api", (req, res, next) => {
+    res.set("Cache-Control", "no-store");
+    if (!["GET", "HEAD", "OPTIONS"].includes(req.method) && req.get("origin") !== origin) {
+      return res.status(403).json({ error: "Request origin is not allowed." });
+    }
+    return next();
+  });
+  const parseJson = express.json({ limit: "8kb" });
+  const parseRecipeJson = express.json({ limit: "64kb" });
+  app.use((req, res, next) => {
+    const parser = req.method === "POST" && req.path === "/api/recipes" ? parseRecipeJson : parseJson;
+    parser(req, res, next);
+  });
+  app.use(
+    "/api",
+    session({
+      name: cookieName,
+      secret: sessionSecret,
+      store: sessionStore,
+      resave: false,
+      saveUninitialized: false,
+      cookie: {
+        ...cookieOptions,
+        secure: production,
+        maxAge: 1e3 * 60 * 60 * 8
+      }
+    })
+  );
+  const loginLimiter = rateLimit({
+    windowMs: 15 * 60 * 1e3,
+    limit: 10,
+    skipSuccessfulRequests: true,
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+    message: { error: "Too many login attempts. Try again in 15 minutes." }
+  });
+  const registerLimiter = rateLimit({
+    windowMs: 60 * 60 * 1e3,
+    limit: 5,
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+    message: { error: "Too many registration attempts. Try again in an hour." }
+  });
+  return { app, loginLimiter, registerLimiter };
+}
+function finishServer(app, { clientDirectory = publicDirectory } = {}) {
+  app.use(
+    "/api",
+    (_req, res) => res.status(404).json({ error: "API route not found." })
+  );
+  app.use(express.static(clientDirectory));
+  app.get(
+    [
+      "/",
+      "/login",
+      "/verify-email",
+      "/reset-password",
+      "/grocery-list",
+      "/history",
+      "/favorites",
+      "/settings"
+    ],
+    (_req, res) => {
+      res.sendFile("index.html", { root: clientDirectory });
+    }
+  );
+  app.use((error, req, res, _next) => {
+    if (error.type === "entity.parse.failed")
+      return res.status(400).json({ error: "Invalid JSON." });
+    if (error.type === "entity.too.large")
+      return res.status(413).json({ error: "Request is too large." });
+    console.error("Request failed:", error.name);
+    return res.status(500).json({ error: "Something went wrong. Please try again." });
+  });
+  return app;
+}
+
+// packages/server/src/services/notificationService.js
+import { Resend } from "resend";
+import nodemailer from "nodemailer";
+var gmailTransport;
+async function sendWithGmail({ to, subject, text }) {
+  gmailTransport ??= nodemailer.createTransport({
+    host: "smtp.gmail.com",
+    port: 465,
+    secure: true,
+    auth: {
+      user: process.env.GMAIL_USER,
+      pass: process.env.GMAIL_APP_PASSWORD
+    }
+  });
+  try {
+    return await gmailTransport.sendMail({
+      from: `RecipeMe <${process.env.GMAIL_USER}>`,
+      to,
+      subject,
+      text
+    });
+  } catch (error) {
+    const failure = new Error("Email provider rejected the request.");
+    failure.name = error.code === "EAUTH" ? "GmailAuthError" : "GmailError";
+    throw failure;
+  }
+}
+async function sendNotificationEmail({ to, subject, text }) {
+  if (process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD) {
+    return sendWithGmail({ to, subject, text });
+  }
+  if (!process.env.RESEND_API_KEY || !process.env.EMAIL_FROM) {
+    throw new Error("Email notifications are not configured.");
+  }
+  const resend = new Resend(process.env.RESEND_API_KEY);
+  const { data, error } = await resend.emails.send({
+    from: process.env.EMAIL_FROM,
+    to,
+    subject,
+    text
+  });
+  if (error) {
+    const failure = new Error("Email provider rejected the request.");
+    const message = String(error.message || "").toLowerCase();
+    if (message.includes("testing emails"))
+      failure.name = "ResendTestRecipientRestriction";
+    else if (message.includes("domain")) failure.name = "ResendDomainError";
+    else
+      failure.name = /^[a-z_]+$/.test(error.name || "") ? error.name : "EmailProviderError";
+    throw failure;
+  }
+  return data;
+}
+
+// packages/server/src/routes/auth.js
+import bcrypt2 from "bcrypt";
 
 // packages/server/src/utils/password.js
 import bcrypt from "bcrypt";
@@ -206,198 +371,6 @@ async function hashPassword(password) {
     );
   }
   return bcrypt.hash(password, BCRYPT_ROUNDS);
-}
-
-// packages/server/src/routes/signup.js
-var LINK_LIFETIME_MS = 30 * 60 * 1e3;
-function signature(payload, secret) {
-  return createHmac("sha256", secret).update(`signup:${payload}`).digest("base64url");
-}
-function readToken(token, secret) {
-  if (typeof token !== "string" || token.length > 2048) return null;
-  const [payload, signed, extra] = token.split(".");
-  if (!payload || !signed || extra !== void 0) return null;
-  const expected = Buffer.from(signature(payload, secret));
-  const received = Buffer.from(signed);
-  if (received.length !== expected.length || !timingSafeEqual(received, expected))
-    return null;
-  try {
-    const data = JSON.parse(Buffer.from(payload, "base64url").toString());
-    if (typeof data.email !== "string" || typeof data.username !== "string" || typeof data.expires !== "number" || data.expires <= Date.now())
-      return null;
-    return data;
-  } catch {
-    return null;
-  }
-}
-function registerSignup(app, { User, sendEmail, appOrigin, sessionSecret, registerLimiter, loginLimiter }) {
-  app.post("/api/auth/register", registerLimiter, async (req, res) => {
-    const username = typeof req.body?.username === "string" ? req.body.username.trim() : "";
-    const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
-    if (!username || username.length > 80 || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      return res.status(400).json({ error: "Enter a valid username and email address." });
-    }
-    const payload = Buffer.from(
-      JSON.stringify({
-        username,
-        email,
-        expires: Date.now() + LINK_LIFETIME_MS
-      })
-    ).toString("base64url");
-    const token = `${payload}.${signature(payload, sessionSecret)}`;
-    const link = `${new URL(appOrigin).origin}/verify-email#token=${token}`;
-    try {
-      await sendEmail({
-        to: email,
-        subject: "Confirm your RecipeMe email",
-        text: `Open this link to confirm your email and finish creating your account. It expires in 30 minutes.
-
-${link}
-
-If you did not request this, you can ignore this email.`
-      });
-    } catch (error) {
-      const message = String(error.message || "").toLowerCase();
-      let reason = "other email service error";
-      if (message.includes("testing emails") || message.includes("own email")) {
-        reason = "test sender recipient restriction";
-      } else if (message.includes("domain")) {
-        reason = "sender domain problem";
-      } else if (message.includes("api key")) {
-        reason = "API key problem";
-      } else if (message.includes("invalid")) {
-        reason = "invalid email request";
-      }
-      console.error("Signup email failed:", reason);
-      return res.status(503).json({ error: "Unable to send the email. Please try again." });
-    }
-    return res.status(202).json({
-      message: "Check your email for a link to finish creating your account."
-    });
-  });
-  app.post("/api/auth/verify-email", loginLimiter, async (req, res) => {
-    const data = readToken(req.body?.token, sessionSecret);
-    if (!data)
-      return res.status(400).json({
-        error: "This link is invalid or expired. Please sign up again."
-      });
-    if (!validPassword(req.body?.password))
-      return res.status(400).json({
-        error: "Use at least 8 characters and no more than 72 UTF-8 bytes."
-      });
-    const password = await hashPassword(req.body.password);
-    let user;
-    try {
-      user = await User.create({
-        username: data.username,
-        email: data.email,
-        password,
-        emailVerified: true
-      });
-    } catch (error) {
-      if (error.code === 11e3)
-        return res.status(409).json({
-          error: "An account with this email already exists. Please sign in."
-        });
-      throw error;
-    }
-    await new Promise(
-      (resolve, reject) => req.session.regenerate((error) => error ? reject(error) : resolve())
-    );
-    req.session.userId = String(user._id);
-    req.session.cookie.maxAge = 8 * 60 * 60 * 1e3;
-    await new Promise(
-      (resolve, reject) => req.session.save((error) => error ? reject(error) : resolve())
-    );
-    return res.status(201).json({
-      user: {
-        id: String(user._id),
-        username: user.username,
-        email: user.email
-      }
-    });
-  });
-}
-
-// packages/server/src/routes/changePassword.js
-import { createHash, randomBytes } from "node:crypto";
-import { rateLimit } from "express-rate-limit";
-var tokenHash = (token) => createHash("sha256").update(token).digest("hex");
-function registerChangePassword(app, User, { sendEmail, appOrigin }) {
-  const limiter = rateLimit({
-    windowMs: 15 * 60 * 1e3,
-    limit: 10,
-    standardHeaders: "draft-8",
-    legacyHeaders: false,
-    message: { error: "Too many attempts. Try again in 15 minutes." }
-  });
-  app.post("/api/auth/request-password-change", limiter, async (req, res) => {
-    if (!req.session?.userId)
-      return res.status(401).json({ error: "Please log in." });
-    const user = await User.findById(req.session.userId).select("+password");
-    if (!user) return res.status(401).json({ error: "Please log in." });
-    if (!user.password)
-      return res.status(400).json({
-        error: "This account uses Google sign-in and does not have a password to change."
-      });
-    const token = randomBytes(32).toString("hex");
-    const hash = tokenHash(token);
-    await User.updateOne(
-      { _id: user._id },
-      {
-        $set: {
-          passwordResetHash: hash,
-          passwordResetExpires: new Date(Date.now() + 15 * 60 * 1e3)
-        }
-      }
-    );
-    const link = `${new URL(appOrigin).origin}/reset-password#token=${token}`;
-    try {
-      await sendEmail({
-        to: user.email,
-        subject: "Change your RecipeMe password",
-        text: `Open this link to change your RecipeMe password. It expires in 15 minutes.
-
-${link}
-
-If you did not request this, you can ignore this email.`
-      });
-    } catch (error) {
-      console.error("Password change email failed:", error.name);
-      await User.updateOne(
-        { _id: user._id, passwordResetHash: hash },
-        { $unset: { passwordResetHash: "", passwordResetExpires: "" } }
-      );
-      return res.status(503).json({ error: "Unable to send the email. Please try again." });
-    }
-    return res.json({
-      message: "Check your email for a password change link."
-    });
-  });
-  app.post("/api/auth/reset-password", limiter, async (req, res) => {
-    const { token, newPassword } = req.body || {};
-    if (typeof token !== "string" || !/^[a-f0-9]{64}$/.test(token))
-      return res.status(400).json({ error: "This link is invalid or expired." });
-    if (!validPassword(newPassword))
-      return res.status(400).json({
-        error: "Use at least 8 characters and no more than 72 UTF-8 bytes."
-      });
-    const password = await hashPassword(newPassword);
-    const result = await User.updateOne(
-      {
-        passwordResetHash: tokenHash(token),
-        passwordResetExpires: { $gt: /* @__PURE__ */ new Date() },
-        password: { $exists: true }
-      },
-      {
-        $set: { password },
-        $unset: { passwordResetHash: "", passwordResetExpires: "" }
-      }
-    );
-    if (!result.modifiedCount)
-      return res.status(400).json({ error: "This link is invalid or expired." });
-    return res.json({ message: "Password changed. You can now sign in." });
-  });
 }
 
 // packages/shared/recipeFilters.ts
@@ -818,127 +791,197 @@ function normalizeRecipeFilters(filters, { includeDiet = true } = {}) {
   );
 }
 
-// packages/server/src/utils/recipeInput.js
-function recipeInput(body = {}) {
-  const { name, image = "", ingredients, instructions, filters = [] } = body;
-  const text = (value, max) => typeof value === "string" && value.trim().length > 0 && value.length <= max;
-  const lines = (value, count, length) => Array.isArray(value) && value.length > 0 && value.length <= count && value.every((line) => text(line, length));
-  if (!text(name, 150))
-    return { error: "Enter a recipe name of at most 150 characters." };
-  if (!lines(ingredients, 50, 200))
-    return { error: "Add 1\u201350 ingredients, with at most 200 characters each." };
-  if (!lines(instructions, 30, 1e3))
-    return {
-      error: "Add 1\u201330 direction steps, with at most 1000 characters each."
-    };
-  if (typeof image !== "string" || image.length > 2e3)
-    return { error: "Enter a valid HTTPS image URL." };
-  const imageUrl = image.trim();
-  if (imageUrl) {
-    try {
-      const url = new URL(imageUrl);
-      if (url.protocol !== "https:" || url.username || url.password)
-        throw new Error();
-    } catch {
-      return { error: "Enter a valid HTTPS image URL, or leave it blank." };
-    }
-  }
-  if (!Array.isArray(filters) || filters.length === 0 || filters.length > 30 || !filters.every(
-    (filter) => filter && text(filter.name, 60) && text(filter.type, 60)
-  )) {
-    return { error: "Choose at most 30 valid preference filters." };
-  }
+// packages/server/src/utils/publicData.js
+function publicUser(user) {
   return {
-    recipe: {
-      Name: name.trim(),
-      Image: imageUrl || "/design/recipe-placeholder.svg",
-      Ingredients: ingredients.map((line) => line.trim()),
-      Instructions: instructions.map((line) => line.trim()),
-      Filters: normalizeRecipeFilters(filters),
-      Reviews: []
-    }
+    id: String(user._id),
+    username: user.username,
+    email: user.email
+  };
+}
+function ratingSummary(reviews = []) {
+  const reviewCount = reviews.length;
+  const total = reviews.reduce((sum, review) => sum + review.rating, 0);
+  return {
+    averageRating: reviewCount ? Number((total / reviewCount).toFixed(1)) : null,
+    reviewCount
+  };
+}
+function recipeCard(recipe) {
+  return {
+    id: String(recipe._id),
+    image: recipe.Image,
+    name: recipe.Name,
+    filters: normalizeRecipeFilters(recipe.Filters),
+    ...ratingSummary(recipe.Reviews)
   };
 }
 
-// packages/server/src/services/notificationService.js
-import { Resend } from "resend";
-import nodemailer from "nodemailer";
-var gmailTransport;
-async function sendWithGmail({ to, subject, text }) {
-  gmailTransport ??= nodemailer.createTransport({
-    host: "smtp.gmail.com",
-    port: 465,
-    secure: true,
-    auth: {
-      user: process.env.GMAIL_USER,
-      pass: process.env.GMAIL_APP_PASSWORD
-    }
-  });
-  try {
-    return await gmailTransport.sendMail({
-      from: `RecipeMe <${process.env.GMAIL_USER}>`,
-      to,
-      subject,
-      text
-    });
-  } catch (error) {
-    const failure = new Error("Email provider rejected the request.");
-    failure.name = error.code === "EAUTH" ? "GmailAuthError" : "GmailError";
-    throw failure;
-  }
+// packages/server/src/utils/validation.js
+var OBJECT_ID = /^[a-f\d]{24}$/i;
+function isObjectId(value) {
+  return typeof value === "string" && OBJECT_ID.test(value);
 }
-async function sendNotificationEmail({ to, subject, text }) {
-  if (process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD) {
-    return sendWithGmail({ to, subject, text });
-  }
-  if (!process.env.RESEND_API_KEY || !process.env.EMAIL_FROM) {
-    throw new Error("Email notifications are not configured.");
-  }
-  const resend = new Resend(process.env.RESEND_API_KEY);
-  const { data, error } = await resend.emails.send({
-    from: process.env.EMAIL_FROM,
-    to,
-    subject,
-    text
-  });
-  if (error) {
-    const failure = new Error("Email provider rejected the request.");
-    const message = String(error.message || "").toLowerCase();
-    if (message.includes("testing emails"))
-      failure.name = "ResendTestRecipientRestriction";
-    else if (message.includes("domain")) failure.name = "ResendDomainError";
-    else
-      failure.name = /^[a-z_]+$/.test(error.name || "") ? error.name : "EmailProviderError";
-    throw failure;
-  }
-  return data;
+function normalizeEmail(value) {
+  return typeof value === "string" ? value.trim().toLowerCase() : "";
+}
+function validEmail(value) {
+  return value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+}
+function validText(value, maxLength) {
+  return typeof value === "string" && value.trim().length > 0 && value.trim().length <= maxLength;
 }
 
-// packages/server/src/app.js
-import { handleUpload } from "@vercel/blob/client";
-import bcrypt2 from "bcrypt";
+// packages/server/src/routes/auth.js
+var REMEMBER_ME_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1e3;
+var SESSION_MAX_AGE_MS = 8 * 60 * 60 * 1e3;
+var dummyHash = await bcrypt2.hash(
+  "unused-password-for-timing-only",
+  BCRYPT_ROUNDS
+);
+function registerAuth(app, { User, loginLimiter, production }) {
+  app.post("/api/auth/login", loginLimiter, async (req, res) => {
+    const email = normalizeEmail(req.body?.email);
+    const password = req.body?.password;
+    if (!validEmail(email) || typeof password !== "string" || !password.length || Buffer.byteLength(password, "utf8") > 72) {
+      return res.status(401).json({ error: "Invalid email or password." });
+    }
+    const user = await User.findOne({ email }).select("+password");
+    const matches = await bcrypt2.compare(password, user?.password || dummyHash);
+    if (!user || !matches) {
+      return res.status(401).json({ error: "Invalid email or password." });
+    }
+    await new Promise((resolve, reject) => {
+      req.session.regenerate((error) => error ? reject(error) : resolve());
+    });
+    req.session.userId = String(user._id);
+    req.session.cookie.maxAge = req.body.rememberMe === true ? REMEMBER_ME_MAX_AGE_MS : SESSION_MAX_AGE_MS;
+    await new Promise((resolve, reject) => {
+      req.session.save((error) => error ? reject(error) : resolve());
+    });
+    return res.json({ user: publicUser(user) });
+  });
+  app.get("/api/auth/me", async (req, res) => {
+    if (!req.session.userId) {
+      return res.status(401).json({ error: "Please log in." });
+    }
+    const user = await User.findById(req.session.userId);
+    if (!user) {
+      return res.status(401).json({ error: "Please log in." });
+    }
+    return res.json({ user: publicUser(user) });
+  });
+  app.post("/api/auth/logout", async (req, res) => {
+    await new Promise((resolve, reject) => {
+      req.session.destroy((error) => error ? reject(error) : resolve());
+    });
+    res.clearCookie(cookieName, { ...cookieOptions, secure: production });
+    return res.sendStatus(204);
+  });
+}
+
+// packages/server/src/routes/changePassword.js
+import { createHash, randomBytes } from "node:crypto";
+import { rateLimit as rateLimit2 } from "express-rate-limit";
+var tokenHash = (token) => createHash("sha256").update(token).digest("hex");
+function registerChangePassword(app, User, { sendEmail, appOrigin }) {
+  const limiter = rateLimit2({
+    windowMs: 15 * 60 * 1e3,
+    limit: 10,
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+    message: { error: "Too many attempts. Try again in 15 minutes." }
+  });
+  app.post("/api/auth/request-password-change", limiter, async (req, res) => {
+    if (!req.session?.userId)
+      return res.status(401).json({ error: "Please log in." });
+    const user = await User.findById(req.session.userId).select("+password");
+    if (!user) return res.status(401).json({ error: "Please log in." });
+    if (!user.password)
+      return res.status(400).json({
+        error: "This account uses Google sign-in and does not have a password to change."
+      });
+    const token = randomBytes(32).toString("hex");
+    const hash = tokenHash(token);
+    await User.updateOne(
+      { _id: user._id },
+      {
+        $set: {
+          passwordResetHash: hash,
+          passwordResetExpires: new Date(Date.now() + 15 * 60 * 1e3)
+        }
+      }
+    );
+    const link = `${new URL(appOrigin).origin}/reset-password#token=${token}`;
+    try {
+      await sendEmail({
+        to: user.email,
+        subject: "Change your RecipeMe password",
+        text: `Open this link to change your RecipeMe password. It expires in 15 minutes.
+
+${link}
+
+If you did not request this, you can ignore this email.`
+      });
+    } catch (error) {
+      console.error("Password change email failed:", error.name);
+      await User.updateOne(
+        { _id: user._id, passwordResetHash: hash },
+        { $unset: { passwordResetHash: "", passwordResetExpires: "" } }
+      );
+      return res.status(503).json({ error: "Unable to send the email. Please try again." });
+    }
+    return res.json({
+      message: "Check your email for a password change link."
+    });
+  });
+  app.post("/api/auth/reset-password", limiter, async (req, res) => {
+    const { token, newPassword } = req.body || {};
+    if (typeof token !== "string" || !/^[a-f0-9]{64}$/.test(token))
+      return res.status(400).json({ error: "This link is invalid or expired." });
+    if (!validPassword(newPassword))
+      return res.status(400).json({
+        error: "Use at least 8 characters and no more than 72 UTF-8 bytes."
+      });
+    const password = await hashPassword(newPassword);
+    const result = await User.updateOne(
+      {
+        passwordResetHash: tokenHash(token),
+        passwordResetExpires: { $gt: /* @__PURE__ */ new Date() },
+        password: { $exists: true }
+      },
+      {
+        $set: { password },
+        $unset: { passwordResetHash: "", passwordResetExpires: "" }
+      }
+    );
+    if (!result.modifiedCount)
+      return res.status(400).json({ error: "This link is invalid or expired." });
+    return res.json({ message: "Password changed. You can now sign in." });
+  });
+}
 
 // packages/server/src/routes/googleAuth.js
 import {
   createHash as createHash2,
-  createHmac as createHmac2,
+  createHmac,
   randomBytes as randomBytes2,
-  timingSafeEqual as timingSafeEqual2
+  timingSafeEqual
 } from "node:crypto";
 var AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
 var TOKEN_URL = "https://oauth2.googleapis.com/token";
 var ISSUERS = ["https://accounts.google.com", "accounts.google.com"];
 var FLOW_COOKIE = "recipeme.oauth";
 var FLOW_MAX_AGE_MS = 10 * 60 * 1e3;
-var SESSION_MAX_AGE_MS = 8 * 60 * 60 * 1e3;
+var SESSION_MAX_AGE_MS2 = 8 * 60 * 60 * 1e3;
 var CALLBACK_PATH = "/api/auth/google/callback";
 function sign(secret, payload) {
-  return createHmac2("sha256", secret).update(`google-oauth:${payload}`).digest("base64url");
+  return createHmac("sha256", secret).update(`google-oauth:${payload}`).digest("base64url");
 }
 function safeEqual(a, b) {
   const left = Buffer.from(String(a));
   const right = Buffer.from(String(b));
-  return left.length === right.length && timingSafeEqual2(left, right);
+  return left.length === right.length && timingSafeEqual(left, right);
 }
 function readCookie(req, name) {
   for (const part of (req.headers.cookie || "").split(";")) {
@@ -1068,7 +1111,7 @@ function registerGoogleAuth(app, {
         req.session.regenerate((error) => error ? reject(error) : resolve());
       });
       req.session.userId = String(user._id);
-      req.session.cookie.maxAge = SESSION_MAX_AGE_MS;
+      req.session.cookie.maxAge = SESSION_MAX_AGE_MS2;
       await new Promise((resolve, reject) => {
         req.session.save((error) => error ? reject(error) : resolve());
       });
@@ -1081,304 +1124,47 @@ function registerGoogleAuth(app, {
   });
 }
 
-// packages/server/src/config/serverSetup.js
-import express from "express";
-import session from "express-session";
-import { rateLimit as rateLimit2 } from "express-rate-limit";
-import { fileURLToPath } from "node:url";
-var publicDirectory = fileURLToPath(
-  new URL("../../../client/dist/", import.meta.url)
-);
-var cookieName = "recipeme.sid";
-var cookieOptions = { httpOnly: true, sameSite: "strict", path: "/" };
-function configureServer({
-  sessionStore,
-  sessionSecret,
-  appOrigin,
-  production = false
-}) {
-  if (!sessionSecret || Buffer.byteLength(sessionSecret) < 32) {
-    throw new Error("SESSION_SECRET must contain at least 32 bytes.");
-  }
-  const origin = new URL(appOrigin).origin;
-  if (production && !origin.startsWith("https://")) {
-    throw new Error("Production APP_ORIGIN must use HTTPS.");
-  }
-  const app = express();
-  app.disable("x-powered-by");
-  app.use((req, res, next) => {
-    res.set({
-      "X-Content-Type-Options": "nosniff",
-      "Referrer-Policy": "no-referrer",
-      "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https: blob:; connect-src 'self' https://vercel.com https://*.vercel-storage.com; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
-    });
-    if (production) res.set("Strict-Transport-Security", "max-age=31536000");
-    return next();
-  });
-  app.use("/api", (req, res, next) => {
-    res.set("Cache-Control", "no-store");
-    if (!["GET", "HEAD", "OPTIONS"].includes(req.method) && req.get("origin") !== origin) {
-      return res.status(403).json({ error: "Request origin is not allowed." });
-    }
-    return next();
-  });
-  const parseJson = express.json({ limit: "8kb" });
-  const parseRecipeJson = express.json({ limit: "64kb" });
-  app.use((req, res, next) => {
-    const parser = req.method === "POST" && req.path === "/api/recipes" ? parseRecipeJson : parseJson;
-    parser(req, res, next);
-  });
-  app.use(
-    "/api",
-    session({
-      name: cookieName,
-      secret: sessionSecret,
-      store: sessionStore,
-      resave: false,
-      saveUninitialized: false,
-      cookie: {
-        ...cookieOptions,
-        secure: production,
-        maxAge: 1e3 * 60 * 60 * 8
-      }
-    })
-  );
-  const loginLimiter = rateLimit2({
-    windowMs: 15 * 60 * 1e3,
-    limit: 10,
-    skipSuccessfulRequests: true,
-    standardHeaders: "draft-8",
-    legacyHeaders: false,
-    message: { error: "Too many login attempts. Try again in 15 minutes." }
-  });
-  const registerLimiter = rateLimit2({
-    windowMs: 60 * 60 * 1e3,
-    limit: 5,
-    standardHeaders: "draft-8",
-    legacyHeaders: false,
-    message: { error: "Too many registration attempts. Try again in an hour." }
-  });
-  return { app, loginLimiter, registerLimiter };
+// packages/server/src/routes/history.js
+var HISTORY_LIMIT = 100;
+var PROGRESS_STATUSES = ["in-progress", "completed"];
+function groceryEmail(user, recipe) {
+  const ingredients = (recipe.Ingredients || []).map((ingredient) => `- ${ingredient}`).join("\n");
+  return {
+    to: user.email,
+    subject: `Grocery list updated: ${recipe.Name}`,
+    text: [
+      `Hi ${user.username},`,
+      "",
+      `You added ${recipe.Name} to your recipes in progress.`,
+      "",
+      "Ingredients:",
+      ingredients,
+      "",
+      "Happy cooking!",
+      "RecipeMe"
+    ].join("\n")
+  };
 }
-function finishServer(app, { clientDirectory = publicDirectory } = {}) {
-  app.use(
-    "/api",
-    (_req, res) => res.status(404).json({ error: "API route not found." })
-  );
-  app.use(express.static(clientDirectory));
-  app.get(
-    [
-      "/",
-      "/login",
-      "/verify-email",
-      "/reset-password",
-      "/grocery-list",
-      "/history",
-      "/favorites",
-      "/settings"
-    ],
-    (_req, res) => {
-      res.sendFile("index.html", { root: clientDirectory });
+async function withRecipeIds(Recipe, progress) {
+  const legacyNames = [
+    ...new Set(
+      progress.filter((item) => !item.recipeId).map((item) => item.recipeName)
+    )
+  ];
+  const recipes = legacyNames.length ? await Recipe.find({ Name: { $in: legacyNames } }).select("_id Name").lean() : [];
+  return progress.map((item) => {
+    const entry = item.toObject ? item.toObject() : { ...item };
+    if (item.recipeId) {
+      return { ...entry, recipeId: String(item.recipeId) };
     }
-  );
-  app.use((error, req, res, _next) => {
-    if (error.type === "entity.parse.failed")
-      return res.status(400).json({ error: "Invalid JSON." });
-    if (error.type === "entity.too.large")
-      return res.status(413).json({ error: "Request is too large." });
-    console.error("Request failed:", error.name);
-    return res.status(500).json({ error: "Something went wrong. Please try again." });
+    const matches = recipes.filter((recipe) => recipe.Name === item.recipeName);
+    return {
+      ...entry,
+      ...matches.length === 1 ? { recipeId: String(matches[0]._id) } : {}
+    };
   });
-  return app;
 }
-
-// packages/server/src/app.js
-var dummyHash = await bcrypt2.hash(
-  "unused-password-for-timing-only",
-  BCRYPT_ROUNDS
-);
-var PROFILE_BIO_MAX = 500;
-var PROFILE_REVIEWS_PAGE_SIZE = 5;
-function createApp(options) {
-  const {
-    User,
-    Recipe,
-    production = false,
-    sendEmail = sendNotificationEmail
-  } = options;
-  async function getAuthenticatedUser(req) {
-    if (!req.session?.userId) return null;
-    return User.findById(req.session.userId);
-  }
-  const { app, loginLimiter, registerLimiter } = configureServer(options);
-  registerChangePassword(app, User, {
-    sendEmail,
-    appOrigin: options.appOrigin
-  });
-  app.get("/api/user", async (req, res) => {
-    const user = await getAuthenticatedUser(req);
-    if (!user) {
-      return res.status(401).json({ error: "Please log in." });
-    }
-    res.set("Cache-Control", "no-store");
-    return res.json({
-      user: {
-        ...publicUser(user),
-        favorites: user.favorites || []
-      }
-    });
-  });
-  app.post("/api/upload-image", async (req, res) => {
-    try {
-      const jsonResponse = await handleUpload({
-        body: req.body,
-        request: req,
-        onBeforeGenerateToken: async () => {
-          const user = await getAuthenticatedUser(req);
-          if (!user) throw new Error("Unauthorized");
-          return {
-            allowedContentTypes: [
-              "image/jpeg",
-              "image/png",
-              "image/webp",
-              "image/gif"
-            ],
-            maximumSizeInBytes: 5 * 1024 * 1024,
-            addRandomSuffix: true,
-            tokenPayload: JSON.stringify({ userId: String(user._id) })
-          };
-        }
-      });
-      return res.json(jsonResponse);
-    } catch (error) {
-      console.error("Upload token failed:", error.message);
-      const unauthorized = error.message === "Unauthorized";
-      return res.status(unauthorized ? 401 : 400).json({
-        error: unauthorized ? "Please log in to add a recipe." : error.message
-      });
-    }
-  });
-  app.post("/api/favorites", async (req, res) => {
-    const user = await getAuthenticatedUser(req);
-    if (!user) {
-      return res.status(401).json({ error: "Please log in." });
-    }
-    const { recipeId } = req.body || {};
-    if (typeof recipeId !== "string" || !/^[a-f\d]{24}$/i.test(recipeId)) {
-      return res.status(400).json({ error: "Invalid recipe ID." });
-    }
-    const recipe = await Recipe.findById(recipeId);
-    if (!recipe) {
-      return res.status(404).json({ error: "Recipe not found." });
-    }
-    const favorites = user.favorites || [];
-    const alreadyFavorite = favorites.includes(recipeId);
-    if (alreadyFavorite) {
-      user.favorites = favorites.filter((id) => id !== recipeId);
-    } else {
-      user.favorites.push(recipeId);
-    }
-    await user.save();
-    res.set("Cache-Control", "no-store");
-    return res.json({
-      favorites: user.favorites
-    });
-  });
-  app.post("/api/recipes", async (req, res) => {
-    const user = await getAuthenticatedUser(req);
-    if (!user) {
-      return res.status(401).json({ error: "Please log in to add a recipe." });
-    }
-    const input = recipeInput(req.body || {});
-    if (input.error) {
-      return res.status(400).json({ error: input.error });
-    }
-    try {
-      const recipe = await Recipe.create({
-        ...input.recipe,
-        createdBy: user._id
-      });
-      return res.status(201).json({
-        recipe: {
-          id: String(recipe._id),
-          name: recipe.Name,
-          image: recipe.Image,
-          ingredients: recipe.Ingredients,
-          instructions: recipe.Instructions,
-          filters: normalizeRecipeFilters(recipe.Filters),
-          averageRating: null,
-          reviewCount: 0
-        }
-      });
-    } catch (error) {
-      console.error("Recipe creation failed:", error.name);
-      return res.status(503).json({
-        error: "Unable to save your recipe. Please try again."
-      });
-    }
-  });
-  app.get("/api/recipes", async (req, res) => {
-    try {
-      const summary = req.query.view === "summary";
-      const query = Recipe.find({});
-      if (summary) query.select("Image Name Filters Reviews");
-      const documents = await query.lean();
-      const recipes = documents.map((recipe) => ({
-        ...summary ? { id: String(recipe._id), ...ratingSummary(recipe.Reviews) } : {},
-        image: recipe.Image,
-        name: recipe.Name,
-        ...!summary ? {
-          ingredients: recipe.Ingredients,
-          instructions: recipe.Instructions
-        } : {},
-        filters: normalizeRecipeFilters(recipe.Filters)
-      }));
-      if (!summary) return res.json({ recipes });
-      const filterGroups = /* @__PURE__ */ Object.create(null);
-      filterGroups[PREGNANCY_FILTER.type] = [PREGNANCY_FILTER.name];
-      for (const recipe of recipes) {
-        for (const { type, name } of recipe.filters) {
-          filterGroups[type] ||= [];
-          if (!filterGroups[type].includes(name)) {
-            filterGroups[type].push(name);
-          }
-        }
-      }
-      Object.values(filterGroups).forEach((names) => names.sort());
-      return res.json({ recipes, filterGroups });
-    } catch (error) {
-      console.error("Recipe query failed:", error.name);
-      return res.status(503).json({
-        error: "Unable to load recipes from the database. Please try again."
-      });
-    }
-  });
-  app.get("/api/recipes/:id", async (req, res) => {
-    if (!/^[a-f\d]{24}$/i.test(req.params.id)) {
-      return res.status(400).json({ error: "Invalid recipe ID." });
-    }
-    try {
-      const recipe = await Recipe.findById(req.params.id).lean();
-      if (!recipe) {
-        return res.status(404).json({ error: "Recipe not found." });
-      }
-      return res.json({
-        recipe: {
-          id: String(recipe._id),
-          image: recipe.Image,
-          name: recipe.Name,
-          ingredients: recipe.Ingredients,
-          instructions: recipe.Instructions,
-          filters: normalizeRecipeFilters(recipe.Filters)
-        }
-      });
-    } catch (error) {
-      console.error("Recipe detail query failed:", error.name);
-      return res.status(503).json({
-        error: "Unable to load this recipe. Please try again."
-      });
-    }
-  });
+function registerHistory(app, { User, Recipe, getAuthenticatedUser, sendEmail }) {
   app.get("/api/recipe-history", async (req, res) => {
     const user = await getAuthenticatedUser(req);
     if (!user) return res.status(401).json({ error: "Please log in." });
@@ -1390,7 +1176,7 @@ function createApp(options) {
     const user = await getAuthenticatedUser(req);
     if (!user) return res.status(401).json({ error: "Please log in." });
     const { recipeId } = req.body || {};
-    if (typeof recipeId !== "string" || !/^[a-f\d]{24}$/i.test(recipeId)) {
+    if (!isObjectId(recipeId)) {
       return res.status(400).json({ error: "Invalid recipe ID." });
     }
     const recipe = await Recipe.findById(recipeId);
@@ -1411,7 +1197,7 @@ function createApp(options) {
               }
             ],
             $position: 0,
-            $slice: 100
+            $slice: HISTORY_LIMIT
           }
         }
       }
@@ -1421,36 +1207,20 @@ function createApp(options) {
   app.get("/api/recipe-progress", async (req, res) => {
     const user = await getAuthenticatedUser(req);
     if (!user) return res.status(401).json({ error: "Please log in." });
-    const progress = user.recipeProgress || [];
-    const legacyNames = [
-      ...new Set(
-        progress.filter((item) => !item.recipeId).map((item) => item.recipeName)
-      )
-    ];
-    const recipes = legacyNames.length ? await Recipe.find({ Name: { $in: legacyNames } }).select("_id Name").lean() : [];
-    const recipeProgress = progress.map((item) => {
-      const entry = item.toObject ? item.toObject() : { ...item };
-      if (item.recipeId) {
-        return { ...entry, recipeId: String(item.recipeId) };
-      }
-      const matches = recipes.filter(
-        (recipe) => recipe.Name === item.recipeName
-      );
-      return {
-        ...entry,
-        ...matches.length === 1 ? { recipeId: String(matches[0]._id) } : {}
-      };
-    });
+    const recipeProgress = await withRecipeIds(
+      Recipe,
+      user.recipeProgress || []
+    );
     return res.json({ recipeProgress });
   });
   app.post("/api/recipe-progress", async (req, res) => {
     const user = await getAuthenticatedUser(req);
     if (!user) return res.status(401).json({ error: "Please log in." });
     const { recipeId, recipeName, status } = req.body || {};
-    if (!["in-progress", "completed"].includes(status)) {
+    if (!PROGRESS_STATUSES.includes(status)) {
       return res.status(400).json({ error: "Invalid recipe progress." });
     }
-    if (recipeId !== void 0 && (typeof recipeId !== "string" || !/^[a-f\d]{24}$/i.test(recipeId))) {
+    if (recipeId !== void 0 && !isObjectId(recipeId)) {
       return res.status(400).json({ error: "Invalid recipe ID." });
     }
     if (!recipeId && (typeof recipeName !== "string" || !recipeName.trim())) {
@@ -1483,19 +1253,7 @@ function createApp(options) {
     await user.save();
     if (shouldNotify && user.settings?.notifications?.groceryItems === true) {
       try {
-        await sendEmail({
-          to: user.email,
-          subject: `Grocery list updated: ${recipe.Name}`,
-          text: `Hi ${user.username},
-
-    You added ${recipe.Name} to your recipes in progress.
-
-    Ingredients:
-    ${(recipe.Ingredients || []).map((ingredient) => `- ${ingredient}`).join("\n")}
-
-    Happy cooking!
-    RecipeMe`
-        });
+        await sendEmail(groceryEmail(user, recipe));
       } catch (error) {
         console.error("Unable to send grocery notification:", error.message);
       }
@@ -1506,7 +1264,7 @@ function createApp(options) {
     const user = await getAuthenticatedUser(req);
     if (!user) return res.status(401).json({ error: "Please log in." });
     const recipeId = req.params.recipeId.toLowerCase();
-    if (!/^[a-f\d]{24}$/.test(recipeId)) {
+    if (!isObjectId(recipeId)) {
       return res.status(400).json({ error: "Invalid recipe ID." });
     }
     const recipe = await Recipe.findById(recipeId);
@@ -1516,166 +1274,21 @@ function createApp(options) {
     await user.save();
     return res.json({ recipeProgress: user.recipeProgress });
   });
-  registerSignup(app, {
-    User,
-    sendEmail,
-    appOrigin: options.appOrigin,
-    sessionSecret: options.sessionSecret,
-    registerLimiter,
-    loginLimiter
-  });
-  app.post("/api/auth/login", loginLimiter, async (req, res) => {
-    const email = normalizeEmail(req.body?.email);
-    const password = req.body?.password;
-    if (!validEmail(email) || typeof password !== "string" || !password.length || Buffer.byteLength(password, "utf8") > 72) {
-      return res.status(401).json({ error: "Invalid email or password." });
-    }
-    const user = await User.findOne({ email }).select("+password");
-    const matches = await bcrypt2.compare(password, user?.password || dummyHash);
-    if (!user || !matches) {
-      return res.status(401).json({ error: "Invalid email or password." });
-    }
-    await new Promise((resolve, reject) => {
-      req.session.regenerate((error) => error ? reject(error) : resolve());
-    });
-    req.session.userId = String(user._id);
-    req.session.cookie.maxAge = req.body.rememberMe === true ? 30 * 24 * 60 * 60 * 1e3 : 8 * 60 * 60 * 1e3;
-    await new Promise((resolve, reject) => {
-      req.session.save((error) => error ? reject(error) : resolve());
-    });
-    return res.json({ user: publicUser(user) });
-  });
-  app.get("/api/auth/me", async (req, res) => {
-    if (!req.session.userId) {
-      return res.status(401).json({ error: "Please log in." });
-    }
-    const user = await User.findById(req.session.userId);
-    if (!user) {
-      return res.status(401).json({ error: "Please log in." });
-    }
-    return res.json({ user: publicUser(user) });
-  });
-  app.post("/api/auth/logout", async (req, res) => {
-    await new Promise((resolve, reject) => {
-      req.session.destroy((error) => error ? reject(error) : resolve());
-    });
-    res.clearCookie(cookieName, { ...cookieOptions, secure: production });
-    return res.sendStatus(204);
-  });
-  app.put("/api/recipes/:id/reviews", async (req, res) => {
-    const user = await getAuthenticatedUser(req);
-    if (!user) return res.status(401).json({ error: "Please log in." });
-    const recipeId = req.params.id;
-    if (!/^[a-f\d]{24}$/i.test(recipeId)) {
-      return res.status(400).json({ error: "Invalid recipe ID." });
-    }
-    const { rating, note = "" } = req.body || {};
-    if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
-      return res.status(400).json({ error: "Rating must be a whole number from 1 to 5." });
-    }
-    if (typeof note !== "string" || note.length > 2e3) {
-      return res.status(400).json({
-        error: "Review note must be text with at most 2000 characters."
-      });
-    }
-    for (let attempt = 0; attempt < 3; attempt++) {
-      const recipe = await Recipe.findById(recipeId);
-      if (!recipe) {
-        return res.status(404).json({ error: "Recipe not found." });
-      }
-      recipe.Reviews ||= [];
-      const existing = recipe.Reviews.find(
-        (review) => String(review.userId) === String(user._id)
-      );
-      if (existing) {
-        existing.rating = rating;
-        existing.note = note.trim();
-      } else {
-        recipe.Reviews.push({
-          userId: user._id,
-          rating,
-          note: note.trim(),
-          createdAt: /* @__PURE__ */ new Date()
-        });
-      }
-      try {
-        await recipe.save();
-        return res.json({ message: "Review saved." });
-      } catch (error) {
-        if (error.name !== "VersionError") throw error;
-      }
-    }
-    return res.status(409).json({
-      error: "Another review was saved at the same time. Please submit again."
-    });
-  });
-  app.get("/api/recipes/:id/reviews", async (req, res) => {
-    const recipeId = req.params.id;
-    if (!/^[a-f\d]{24}$/i.test(recipeId)) {
-      return res.status(400).json({ error: "Invalid recipe ID." });
-    }
-    const viewer = await getAuthenticatedUser(req);
-    const recipe = await Recipe.findById(recipeId).select("Reviews").populate("Reviews.userId", "username").lean();
-    if (!recipe) {
-      return res.status(404).json({ error: "Recipe not found." });
-    }
-    const reviews = (recipe.Reviews || []).map((review) => ({
-      userId: review.userId?._id ? String(review.userId._id) : null,
-      username: review.userId?.username || "Deleted user",
-      rating: review.rating,
-      note: review.note,
-      createdAt: review.createdAt,
-      isOwn: Boolean(
-        viewer && review.userId && String(review.userId._id) === String(viewer._id)
-      )
-    })).sort(
-      (left, right) => new Date(right.createdAt) - new Date(left.createdAt)
-    );
-    const reviewCount = reviews.length;
-    const total = reviews.reduce((sum, review) => sum + review.rating, 0);
-    return res.json({
-      reviews,
-      reviewCount,
-      averageRating: reviewCount ? Number((total / reviewCount).toFixed(1)) : null
-    });
-  });
-  app.get("/api/settings", async (req, res) => {
-    const user = await getAuthenticatedUser(req);
-    if (!user) return res.status(401).json({ error: "Please log in." });
-    return res.json({
-      settings: publicSettings(user),
-      username: user.username,
-      email: user.email
-    });
-  });
-  app.put("/api/settings", async (req, res) => {
-    const user = await getAuthenticatedUser(req);
-    if (!user) return res.status(401).json({ error: "Please log in." });
-    const { username, preferredFilters } = req.body || {};
-    if (!validText(username, 80) || !Array.isArray(preferredFilters) || preferredFilters.length > 50 || !preferredFilters.every(
-      (f) => f && typeof f.name === "string" && f.name.length <= 60 && typeof f.type === "string" && f.type.length <= 60
-    )) {
-      return res.status(400).json({ error: "Invalid settings." });
-    }
-    const { notifications } = req.body || {};
-    if (notifications !== void 0 && !validNotifications(notifications)) {
-      return res.status(400).json({ error: "Invalid settings." });
-    }
-    user.username = username.trim();
-    user.settings.preferredFilters = normalizeRecipeFilters(preferredFilters);
-    if (notifications !== void 0) {
-      user.settings.notifications = Object.fromEntries(
-        NOTIFICATION_KEYS.map((key2) => [key2, notifications[key2]])
-      );
-    }
-    await user.save();
-    return res.json({
-      settings: publicSettings(user),
-      username: user.username
-    });
-  });
+}
+
+// packages/server/src/routes/profiles.js
+var PROFILE_BIO_MAX = 500;
+var PROFILE_REVIEWS_PAGE_SIZE = 5;
+var CARD_FIELDS = "Image Name Filters Reviews";
+async function favoriteCards(Recipe, favorites = []) {
+  const favoriteIds = favorites.filter(isObjectId).reverse();
+  const documents = favoriteIds.length ? await Recipe.find({ _id: { $in: favoriteIds } }).select(CARD_FIELDS).lean() : [];
+  const byId = new Map(documents.map((doc) => [String(doc._id), doc]));
+  return favoriteIds.map((id) => byId.get(id)).filter(Boolean).map(recipeCard);
+}
+function registerProfiles(app, { User, Recipe, getAuthenticatedUser }) {
   app.get("/api/profiles/:id", async (req, res) => {
-    if (!/^[a-f\d]{24}$/i.test(req.params.id)) {
+    if (!isObjectId(req.params.id)) {
       return res.status(400).json({ error: "Invalid profile ID." });
     }
     try {
@@ -1686,26 +1299,10 @@ function createApp(options) {
       if (!profileUser) {
         return res.status(404).json({ error: "Profile not found." });
       }
-      const favoriteIds = (profileUser.favorites || []).filter((id) => /^[a-f\d]{24}$/i.test(id)).reverse();
-      const documents = favoriteIds.length ? await Recipe.find({ _id: { $in: favoriteIds } }).select("Image Name Filters Reviews").lean() : [];
-      const byId = new Map(documents.map((doc) => [String(doc._id), doc]));
-      const favorites = favoriteIds.map((id) => byId.get(id)).filter(Boolean).map((recipe) => ({
-        id: String(recipe._id),
-        image: recipe.Image,
-        name: recipe.Name,
-        filters: normalizeRecipeFilters(recipe.Filters),
-        ...ratingSummary(recipe.Reviews)
-      }));
+      const favorites = await favoriteCards(Recipe, profileUser.favorites);
       const myRecipeDocuments = await Recipe.find({
         createdBy: profileUser._id
-      }).select("Image Name Filters Reviews").lean();
-      const myRecipes = myRecipeDocuments.map((recipe) => ({
-        id: String(recipe._id),
-        image: recipe.Image,
-        name: recipe.Name,
-        filters: normalizeRecipeFilters(recipe.Filters),
-        ...ratingSummary(recipe.Reviews)
-      }));
+      }).select(CARD_FIELDS).lean();
       return res.json({
         profile: {
           id: String(profileUser._id),
@@ -1716,7 +1313,7 @@ function createApp(options) {
             viewer && String(viewer._id) === String(profileUser._id)
           ),
           favorites,
-          myRecipes
+          myRecipes: myRecipeDocuments.map(recipeCard)
         }
       });
     } catch (error) {
@@ -1727,7 +1324,7 @@ function createApp(options) {
     }
   });
   app.get("/api/profiles/:id/reviews", async (req, res) => {
-    if (!/^[a-f\d]{24}$/i.test(req.params.id)) {
+    if (!isObjectId(req.params.id)) {
       return res.status(400).json({ error: "Invalid profile ID." });
     }
     const requested = Number(req.query.page);
@@ -1786,34 +1383,233 @@ function createApp(options) {
       profile: { id: String(user._id), username: user.username, bio: user.bio }
     });
   });
-  registerGoogleAuth(app, {
-    User,
-    clientId: options.googleClientId,
-    clientSecret: options.googleClientSecret,
-    appOrigin: options.appOrigin,
-    sessionSecret: options.sessionSecret,
-    production,
-    fetchImpl: options.fetchImpl
-  });
-  return finishServer(app, options);
 }
-function ratingSummary(reviews = []) {
-  const reviewCount = reviews.length;
-  const total = reviews.reduce((sum, review) => sum + review.rating, 0);
+
+// packages/server/src/utils/recipeInput.js
+function recipeInput(body = {}) {
+  const { name, image = "", ingredients, instructions, filters = [] } = body;
+  const text = (value, max) => typeof value === "string" && value.trim().length > 0 && value.length <= max;
+  const lines = (value, count, length) => Array.isArray(value) && value.length > 0 && value.length <= count && value.every((line) => text(line, length));
+  if (!text(name, 150))
+    return { error: "Enter a recipe name of at most 150 characters." };
+  if (!lines(ingredients, 50, 200))
+    return { error: "Add 1\u201350 ingredients, with at most 200 characters each." };
+  if (!lines(instructions, 30, 1e3))
+    return {
+      error: "Add 1\u201330 direction steps, with at most 1000 characters each."
+    };
+  if (typeof image !== "string" || image.length > 2e3)
+    return { error: "Enter a valid HTTPS image URL." };
+  const imageUrl = image.trim();
+  if (imageUrl) {
+    try {
+      const url = new URL(imageUrl);
+      if (url.protocol !== "https:" || url.username || url.password)
+        throw new Error();
+    } catch {
+      return { error: "Enter a valid HTTPS image URL, or leave it blank." };
+    }
+  }
+  if (!Array.isArray(filters) || filters.length === 0 || filters.length > 30 || !filters.every(
+    (filter) => filter && text(filter.name, 60) && text(filter.type, 60)
+  )) {
+    return { error: "Choose at most 30 valid preference filters." };
+  }
   return {
-    averageRating: reviewCount ? Number((total / reviewCount).toFixed(1)) : null,
-    reviewCount
+    recipe: {
+      Name: name.trim(),
+      Image: imageUrl || "/design/recipe-placeholder.svg",
+      Ingredients: ingredients.map((line) => line.trim()),
+      Instructions: instructions.map((line) => line.trim()),
+      Filters: normalizeRecipeFilters(filters),
+      Reviews: []
+    }
   };
 }
-function normalizeEmail(value) {
-  return typeof value === "string" ? value.trim().toLowerCase() : "";
+
+// packages/server/src/routes/recipes.js
+function buildFilterGroups(recipes) {
+  const filterGroups = /* @__PURE__ */ Object.create(null);
+  filterGroups[PREGNANCY_FILTER.type] = [PREGNANCY_FILTER.name];
+  for (const recipe of recipes) {
+    for (const { type, name } of recipe.filters) {
+      filterGroups[type] ||= [];
+      if (!filterGroups[type].includes(name)) {
+        filterGroups[type].push(name);
+      }
+    }
+  }
+  Object.values(filterGroups).forEach((names) => names.sort());
+  return filterGroups;
 }
-function validEmail(value) {
-  return value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+function registerRecipes(app, { Recipe, getAuthenticatedUser }) {
+  app.post("/api/recipes", async (req, res) => {
+    const user = await getAuthenticatedUser(req);
+    if (!user) {
+      return res.status(401).json({ error: "Please log in to add a recipe." });
+    }
+    const input = recipeInput(req.body || {});
+    if (input.error) {
+      return res.status(400).json({ error: input.error });
+    }
+    try {
+      const recipe = await Recipe.create({
+        ...input.recipe,
+        createdBy: user._id
+      });
+      return res.status(201).json({
+        recipe: {
+          id: String(recipe._id),
+          name: recipe.Name,
+          image: recipe.Image,
+          ingredients: recipe.Ingredients,
+          instructions: recipe.Instructions,
+          filters: normalizeRecipeFilters(recipe.Filters),
+          averageRating: null,
+          reviewCount: 0
+        }
+      });
+    } catch (error) {
+      console.error("Recipe creation failed:", error.name);
+      return res.status(503).json({
+        error: "Unable to save your recipe. Please try again."
+      });
+    }
+  });
+  app.get("/api/recipes", async (req, res) => {
+    try {
+      const summary = req.query.view === "summary";
+      const query = Recipe.find({});
+      if (summary) query.select("Image Name Filters Reviews");
+      const documents = await query.lean();
+      if (!summary) {
+        const recipes2 = documents.map((recipe) => ({
+          image: recipe.Image,
+          name: recipe.Name,
+          ingredients: recipe.Ingredients,
+          instructions: recipe.Instructions,
+          filters: normalizeRecipeFilters(recipe.Filters)
+        }));
+        return res.json({ recipes: recipes2 });
+      }
+      const recipes = documents.map(recipeCard);
+      return res.json({ recipes, filterGroups: buildFilterGroups(recipes) });
+    } catch (error) {
+      console.error("Recipe query failed:", error.name);
+      return res.status(503).json({
+        error: "Unable to load recipes from the database. Please try again."
+      });
+    }
+  });
+  app.get("/api/recipes/:id", async (req, res) => {
+    if (!isObjectId(req.params.id)) {
+      return res.status(400).json({ error: "Invalid recipe ID." });
+    }
+    try {
+      const recipe = await Recipe.findById(req.params.id).lean();
+      if (!recipe) {
+        return res.status(404).json({ error: "Recipe not found." });
+      }
+      return res.json({
+        recipe: {
+          id: String(recipe._id),
+          image: recipe.Image,
+          name: recipe.Name,
+          ingredients: recipe.Ingredients,
+          instructions: recipe.Instructions,
+          filters: normalizeRecipeFilters(recipe.Filters)
+        }
+      });
+    } catch (error) {
+      console.error("Recipe detail query failed:", error.name);
+      return res.status(503).json({
+        error: "Unable to load this recipe. Please try again."
+      });
+    }
+  });
 }
-function validText(value, maxLength) {
-  return typeof value === "string" && value.trim().length > 0 && value.trim().length <= maxLength;
+
+// packages/server/src/routes/reviews.js
+var NOTE_MAX = 2e3;
+var SAVE_ATTEMPTS = 3;
+function registerReviews(app, { Recipe, getAuthenticatedUser }) {
+  app.put("/api/recipes/:id/reviews", async (req, res) => {
+    const user = await getAuthenticatedUser(req);
+    if (!user) return res.status(401).json({ error: "Please log in." });
+    const recipeId = req.params.id;
+    if (!isObjectId(recipeId)) {
+      return res.status(400).json({ error: "Invalid recipe ID." });
+    }
+    const { rating, note = "" } = req.body || {};
+    if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+      return res.status(400).json({ error: "Rating must be a whole number from 1 to 5." });
+    }
+    if (typeof note !== "string" || note.length > NOTE_MAX) {
+      return res.status(400).json({
+        error: `Review note must be text with at most ${NOTE_MAX} characters.`
+      });
+    }
+    for (let attempt = 0; attempt < SAVE_ATTEMPTS; attempt++) {
+      const recipe = await Recipe.findById(recipeId);
+      if (!recipe) {
+        return res.status(404).json({ error: "Recipe not found." });
+      }
+      recipe.Reviews ||= [];
+      const existing = recipe.Reviews.find(
+        (review) => String(review.userId) === String(user._id)
+      );
+      if (existing) {
+        existing.rating = rating;
+        existing.note = note.trim();
+      } else {
+        recipe.Reviews.push({
+          userId: user._id,
+          rating,
+          note: note.trim(),
+          createdAt: /* @__PURE__ */ new Date()
+        });
+      }
+      try {
+        await recipe.save();
+        return res.json({ message: "Review saved." });
+      } catch (error) {
+        if (error.name !== "VersionError") throw error;
+      }
+    }
+    return res.status(409).json({
+      error: "Another review was saved at the same time. Please submit again."
+    });
+  });
+  app.get("/api/recipes/:id/reviews", async (req, res) => {
+    const recipeId = req.params.id;
+    if (!isObjectId(recipeId)) {
+      return res.status(400).json({ error: "Invalid recipe ID." });
+    }
+    const viewer = await getAuthenticatedUser(req);
+    const recipe = await Recipe.findById(recipeId).select("Reviews").populate("Reviews.userId", "username").lean();
+    if (!recipe) {
+      return res.status(404).json({ error: "Recipe not found." });
+    }
+    const reviews = (recipe.Reviews || []).map((review) => ({
+      userId: review.userId?._id ? String(review.userId._id) : null,
+      username: review.userId?.username || "Deleted user",
+      rating: review.rating,
+      note: review.note,
+      createdAt: review.createdAt,
+      isOwn: Boolean(
+        viewer && review.userId && String(review.userId._id) === String(viewer._id)
+      )
+    })).sort(
+      (left, right) => new Date(right.createdAt) - new Date(left.createdAt)
+    );
+    return res.json({ reviews, ...ratingSummary(reviews) });
+  });
 }
+
+// packages/server/src/routes/settings.js
+var USERNAME_MAX = 80;
+var SAVED_FILTERS_MAX = 50;
+var FILTER_TEXT_MAX = 60;
 var NOTIFICATION_DEFAULTS = {
   dailySuggestions: true,
   groceryItems: true,
@@ -1824,25 +1620,289 @@ var NOTIFICATION_KEYS = Object.keys(NOTIFICATION_DEFAULTS);
 function validNotifications(value) {
   return value !== null && typeof value === "object" && NOTIFICATION_KEYS.every((key2) => typeof value[key2] === "boolean");
 }
-function publicUser(user) {
-  return {
-    id: String(user._id),
-    username: user.username,
-    email: user.email
-  };
+function validFilters(filters) {
+  return Array.isArray(filters) && filters.length <= SAVED_FILTERS_MAX && filters.every(
+    (filter) => filter && typeof filter.name === "string" && filter.name.length <= FILTER_TEXT_MAX && typeof filter.type === "string" && filter.type.length <= FILTER_TEXT_MAX
+  );
 }
 function publicSettings(user) {
-  const s = user.settings || {};
-  const n = s.notifications || {};
+  const settings = user.settings || {};
+  const notifications = settings.notifications || {};
   return {
-    preferredFilters: normalizeRecipeFilters(s.preferredFilters),
+    preferredFilters: normalizeRecipeFilters(settings.preferredFilters),
     notifications: Object.fromEntries(
       NOTIFICATION_KEYS.map((key2) => [
         key2,
-        n[key2] ?? NOTIFICATION_DEFAULTS[key2]
+        notifications[key2] ?? NOTIFICATION_DEFAULTS[key2]
       ])
     )
   };
+}
+function registerSettings(app, { getAuthenticatedUser }) {
+  app.get("/api/settings", async (req, res) => {
+    const user = await getAuthenticatedUser(req);
+    if (!user) return res.status(401).json({ error: "Please log in." });
+    return res.json({
+      settings: publicSettings(user),
+      username: user.username,
+      email: user.email
+    });
+  });
+  app.put("/api/settings", async (req, res) => {
+    const user = await getAuthenticatedUser(req);
+    if (!user) return res.status(401).json({ error: "Please log in." });
+    const { username, preferredFilters, notifications } = req.body || {};
+    if (!validText(username, USERNAME_MAX) || !validFilters(preferredFilters) || notifications !== void 0 && !validNotifications(notifications)) {
+      return res.status(400).json({ error: "Invalid settings." });
+    }
+    user.username = username.trim();
+    user.settings.preferredFilters = normalizeRecipeFilters(preferredFilters);
+    if (notifications !== void 0) {
+      user.settings.notifications = Object.fromEntries(
+        NOTIFICATION_KEYS.map((key2) => [key2, notifications[key2]])
+      );
+    }
+    await user.save();
+    return res.json({
+      settings: publicSettings(user),
+      username: user.username
+    });
+  });
+}
+
+// packages/server/src/routes/signup.js
+import { createHmac as createHmac2, timingSafeEqual as timingSafeEqual2 } from "node:crypto";
+var LINK_LIFETIME_MS = 30 * 60 * 1e3;
+function signature(payload, secret) {
+  return createHmac2("sha256", secret).update(`signup:${payload}`).digest("base64url");
+}
+function readToken(token, secret) {
+  if (typeof token !== "string" || token.length > 2048) return null;
+  const [payload, signed, extra] = token.split(".");
+  if (!payload || !signed || extra !== void 0) return null;
+  const expected = Buffer.from(signature(payload, secret));
+  const received = Buffer.from(signed);
+  if (received.length !== expected.length || !timingSafeEqual2(received, expected))
+    return null;
+  try {
+    const data = JSON.parse(Buffer.from(payload, "base64url").toString());
+    if (typeof data.email !== "string" || typeof data.username !== "string" || typeof data.expires !== "number" || data.expires <= Date.now())
+      return null;
+    return data;
+  } catch {
+    return null;
+  }
+}
+function registerSignup(app, { User, sendEmail, appOrigin, sessionSecret, registerLimiter, loginLimiter }) {
+  app.post("/api/auth/register", registerLimiter, async (req, res) => {
+    const username = typeof req.body?.username === "string" ? req.body.username.trim() : "";
+    const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+    if (!username || username.length > 80 || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({ error: "Enter a valid username and email address." });
+    }
+    const payload = Buffer.from(
+      JSON.stringify({
+        username,
+        email,
+        expires: Date.now() + LINK_LIFETIME_MS
+      })
+    ).toString("base64url");
+    const token = `${payload}.${signature(payload, sessionSecret)}`;
+    const link = `${new URL(appOrigin).origin}/verify-email#token=${token}`;
+    try {
+      await sendEmail({
+        to: email,
+        subject: "Confirm your RecipeMe email",
+        text: `Open this link to confirm your email and finish creating your account. It expires in 30 minutes.
+
+${link}
+
+If you did not request this, you can ignore this email.`
+      });
+    } catch (error) {
+      const message = String(error.message || "").toLowerCase();
+      let reason = "other email service error";
+      if (message.includes("testing emails") || message.includes("own email")) {
+        reason = "test sender recipient restriction";
+      } else if (message.includes("domain")) {
+        reason = "sender domain problem";
+      } else if (message.includes("api key")) {
+        reason = "API key problem";
+      } else if (message.includes("invalid")) {
+        reason = "invalid email request";
+      }
+      console.error("Signup email failed:", reason);
+      return res.status(503).json({ error: "Unable to send the email. Please try again." });
+    }
+    return res.status(202).json({
+      message: "Check your email for a link to finish creating your account."
+    });
+  });
+  app.post("/api/auth/verify-email", loginLimiter, async (req, res) => {
+    const data = readToken(req.body?.token, sessionSecret);
+    if (!data)
+      return res.status(400).json({
+        error: "This link is invalid or expired. Please sign up again."
+      });
+    if (!validPassword(req.body?.password))
+      return res.status(400).json({
+        error: "Use at least 8 characters and no more than 72 UTF-8 bytes."
+      });
+    const password = await hashPassword(req.body.password);
+    let user;
+    try {
+      user = await User.create({
+        username: data.username,
+        email: data.email,
+        password,
+        emailVerified: true
+      });
+    } catch (error) {
+      if (error.code === 11e3)
+        return res.status(409).json({
+          error: "An account with this email already exists. Please sign in."
+        });
+      throw error;
+    }
+    await new Promise(
+      (resolve, reject) => req.session.regenerate((error) => error ? reject(error) : resolve())
+    );
+    req.session.userId = String(user._id);
+    req.session.cookie.maxAge = 8 * 60 * 60 * 1e3;
+    await new Promise(
+      (resolve, reject) => req.session.save((error) => error ? reject(error) : resolve())
+    );
+    return res.status(201).json({
+      user: {
+        id: String(user._id),
+        username: user.username,
+        email: user.email
+      }
+    });
+  });
+}
+
+// packages/server/src/routes/upload.js
+import { handleUpload } from "@vercel/blob/client";
+var ALLOWED_IMAGE_TYPES = [
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/gif"
+];
+var MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+function registerUpload(app, { getAuthenticatedUser }) {
+  app.post("/api/upload-image", async (req, res) => {
+    try {
+      const jsonResponse = await handleUpload({
+        body: req.body,
+        request: req,
+        onBeforeGenerateToken: async () => {
+          const user = await getAuthenticatedUser(req);
+          if (!user) throw new Error("Unauthorized");
+          return {
+            allowedContentTypes: ALLOWED_IMAGE_TYPES,
+            maximumSizeInBytes: MAX_IMAGE_BYTES,
+            addRandomSuffix: true,
+            tokenPayload: JSON.stringify({ userId: String(user._id) })
+          };
+        }
+      });
+      return res.json(jsonResponse);
+    } catch (error) {
+      console.error("Upload token failed:", error.message);
+      const unauthorized = error.message === "Unauthorized";
+      return res.status(unauthorized ? 401 : 400).json({
+        error: unauthorized ? "Please log in to add a recipe." : error.message
+      });
+    }
+  });
+}
+
+// packages/server/src/routes/user.js
+function registerUser(app, { Recipe, getAuthenticatedUser }) {
+  app.get("/api/user", async (req, res) => {
+    const user = await getAuthenticatedUser(req);
+    if (!user) {
+      return res.status(401).json({ error: "Please log in." });
+    }
+    res.set("Cache-Control", "no-store");
+    return res.json({
+      user: {
+        ...publicUser(user),
+        favorites: user.favorites || []
+      }
+    });
+  });
+  app.post("/api/favorites", async (req, res) => {
+    const user = await getAuthenticatedUser(req);
+    if (!user) {
+      return res.status(401).json({ error: "Please log in." });
+    }
+    const { recipeId } = req.body || {};
+    if (!isObjectId(recipeId)) {
+      return res.status(400).json({ error: "Invalid recipe ID." });
+    }
+    const recipe = await Recipe.findById(recipeId);
+    if (!recipe) {
+      return res.status(404).json({ error: "Recipe not found." });
+    }
+    const favorites = user.favorites || [];
+    if (favorites.includes(recipeId)) {
+      user.favorites = favorites.filter((id) => id !== recipeId);
+    } else {
+      user.favorites.push(recipeId);
+    }
+    await user.save();
+    res.set("Cache-Control", "no-store");
+    return res.json({ favorites: user.favorites });
+  });
+}
+
+// packages/server/src/app.js
+function createApp(options) {
+  const {
+    User,
+    Recipe,
+    production = false,
+    sendEmail = sendNotificationEmail
+  } = options;
+  async function getAuthenticatedUser(req) {
+    if (!req.session?.userId) return null;
+    return User.findById(req.session.userId);
+  }
+  const { app, loginLimiter, registerLimiter } = configureServer(options);
+  const deps = { User, Recipe, getAuthenticatedUser, sendEmail };
+  registerChangePassword(app, User, {
+    sendEmail,
+    appOrigin: options.appOrigin
+  });
+  registerUser(app, deps);
+  registerUpload(app, deps);
+  registerRecipes(app, deps);
+  registerHistory(app, deps);
+  registerSignup(app, {
+    User,
+    sendEmail,
+    appOrigin: options.appOrigin,
+    sessionSecret: options.sessionSecret,
+    registerLimiter,
+    loginLimiter
+  });
+  registerAuth(app, { User, loginLimiter, production });
+  registerReviews(app, deps);
+  registerSettings(app, deps);
+  registerProfiles(app, deps);
+  registerGoogleAuth(app, {
+    User,
+    clientId: options.googleClientId,
+    clientSecret: options.googleClientSecret,
+    appOrigin: options.appOrigin,
+    sessionSecret: options.sessionSecret,
+    production,
+    fetchImpl: options.fetchImpl
+  });
+  return finishServer(app, options);
 }
 
 // vercel/entry.js

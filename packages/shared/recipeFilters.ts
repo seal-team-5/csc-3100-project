@@ -529,9 +529,7 @@ export function normalizeRecipeFilters(
  * Filters safe to show for a recipe: typed `diet` entries are hidden until the
  * recipe is reviewed. The query must return `enrichment` for them to appear.
  */
-export function visibleRecipeFilters(
-  recipe: FilterableRecipe
-): RecipeFilter[] {
+export function visibleRecipeFilters(recipe: FilterableRecipe): RecipeFilter[] {
   return normalizeRecipeFilters(recipe.Filters, {
     includeDiet: recipe.enrichment?.reviewed === true,
   });

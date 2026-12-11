@@ -49,7 +49,6 @@ jobs:
 
       - name: Prettier
         run: npx --no-install prettier --check .
-        continue-on-error: true
 
       - name: Build client
         run: npm run build

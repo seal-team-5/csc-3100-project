@@ -1,6 +1,6 @@
 {
-    "jest.jestCommandLine": "npm test --",
-    "jest.nodeEnv": {
-        "NODE_OPTIONS": "--experimental-vm-modules"
-    }
+  "jest.jestCommandLine": "npm test --",
+  "jest.nodeEnv": {
+    "NODE_OPTIONS": "--experimental-vm-modules"
+  }
 }

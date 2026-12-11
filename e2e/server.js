@@ -29,10 +29,7 @@ try {
     clientDirectory:
       process.env.BROWSER_COVERAGE === '1'
         ? fileURLToPath(
-            new URL(
-              '../packages/client/dist-test-coverage/',
-              import.meta.url
-            )
+            new URL('../packages/client/dist-test-coverage/', import.meta.url)
           )
         : undefined,
   });

@@ -368,113 +368,113 @@ export default function Profile() {
       </div>
 
       <section aria-labelledby="profile-favorites-heading">
-  <div className="recipe-section-heading">
-    <h2 id="profile-favorites-heading">
-      {profile.isOwn ? 'Your favorite recipes' : 'Favorite recipes'}
-    </h2>
-    <span role="status">
-      {shownFavorites.length}{' '}
-      {shownFavorites.length === 1 ? 'recipe' : 'recipes'}
-    </span>
-  </div>
+        <div className="recipe-section-heading">
+          <h2 id="profile-favorites-heading">
+            {profile.isOwn ? 'Your favorite recipes' : 'Favorite recipes'}
+          </h2>
+          <span role="status">
+            {shownFavorites.length}{' '}
+            {shownFavorites.length === 1 ? 'recipe' : 'recipes'}
+          </span>
+        </div>
 
-  {shownFavorites.length === 0 ? (
-    profile.isOwn ? (
-      <EmptyState
-        title="No favorites yet"
-        message="Tap Favorite on any recipe and it will show up here."
-      >
-        <EmptyStateLink to="/">Find a recipe</EmptyStateLink>
-      </EmptyState>
-    ) : (
-      <EmptyState
-        message={`${profile.username} hasn't favorited any recipes yet.`}
-      />
-    )
-  ) : (
-    <>
-      <div className="recipe-grid" ref={setGridElement}>
-        {pageFavorites.map((recipe) => (
-          <RecipeCard
-            key={recipe.id}
-            recipe={recipe}
-            onOpen={setSelectedRecipe}
-          />
-        ))}
-      </div>
-      <Pagination
-        page={currentPage}
-        pageCount={pageCount}
-        onPageChange={changePage}
-      />
-    </>
-  )}
-</section>
+        {shownFavorites.length === 0 ? (
+          profile.isOwn ? (
+            <EmptyState
+              title="No favorites yet"
+              message="Tap Favorite on any recipe and it will show up here."
+            >
+              <EmptyStateLink to="/">Find a recipe</EmptyStateLink>
+            </EmptyState>
+          ) : (
+            <EmptyState
+              message={`${profile.username} hasn't favorited any recipes yet.`}
+            />
+          )
+        ) : (
+          <>
+            <div className="recipe-grid" ref={setGridElement}>
+              {pageFavorites.map((recipe) => (
+                <RecipeCard
+                  key={recipe.id}
+                  recipe={recipe}
+                  onOpen={setSelectedRecipe}
+                />
+              ))}
+            </div>
+            <Pagination
+              page={currentPage}
+              pageCount={pageCount}
+              onPageChange={changePage}
+            />
+          </>
+        )}
+      </section>
 
       <section aria-labelledby="profile-my-recipes-heading">
-  <div className="recipe-section-heading">
-    <h2 id="profile-my-recipes-heading">
-      {profile.isOwn ? 'Your recipes' : `${profile.username}'s recipes`}
-    </h2>
-    <span role="status">
-      {profile.myRecipes.length}{' '}
-      {profile.myRecipes.length === 1 ? 'recipe' : 'recipes'}
-    </span>
-  </div>
+        <div className="recipe-section-heading">
+          <h2 id="profile-my-recipes-heading">
+            {profile.isOwn ? 'Your recipes' : `${profile.username}'s recipes`}
+          </h2>
+          <span role="status">
+            {profile.myRecipes.length}{' '}
+            {profile.myRecipes.length === 1 ? 'recipe' : 'recipes'}
+          </span>
+        </div>
 
-  {profile.myRecipes.length === 0 ? (
-    <EmptyState
-      message={
-        profile.isOwn
-          ? "You haven't created any recipes yet."
-          : `${profile.username} hasn't created any recipes yet.`
-      }
-    >
-      {profile.isOwn && (
-        <EmptyStateLink to="/">Find a recipe</EmptyStateLink>
-      )}
-    </EmptyState>
-  ) : (
-    <>
-      <div className="recipe-grid" ref={setMyRecipesGridElement}>
-        {pageMyRecipes.map((recipe) => (
-          <RecipeCard
-            key={recipe.id}
-            recipe={recipe}
-            onOpen={setSelectedRecipe}
-          />
-        ))}
-      </div>
-      <Pagination
-        page={currentMyRecipesPage}
-        pageCount={myRecipesPageCount}
-        onPageChange={setMyRecipesPage}
+        {profile.myRecipes.length === 0 ? (
+          <EmptyState
+            message={
+              profile.isOwn
+                ? "You haven't created any recipes yet."
+                : `${profile.username} hasn't created any recipes yet.`
+            }
+          >
+            {profile.isOwn && (
+              <EmptyStateLink to="/">Find a recipe</EmptyStateLink>
+            )}
+          </EmptyState>
+        ) : (
+          <>
+            <div className="recipe-grid" ref={setMyRecipesGridElement}>
+              {pageMyRecipes.map((recipe) => (
+                <RecipeCard
+                  key={recipe.id}
+                  recipe={recipe}
+                  onOpen={setSelectedRecipe}
+                />
+              ))}
+            </div>
+            <Pagination
+              page={currentMyRecipesPage}
+              pageCount={myRecipesPageCount}
+              onPageChange={setMyRecipesPage}
+            />
+          </>
+        )}
+      </section>
+
+      <ProfileReviews
+        key={profile.id}
+        profileId={profile.id}
+        username={profile.username}
+        isOwn={profile.isOwn}
+        onOpenRecipe={openReviewedRecipe}
       />
-    </>
-  )}
-</section>
 
-<ProfileReviews
-  key={profile.id}
-  profileId={profile.id}
-  username={profile.username}
-  isOwn={profile.isOwn}
-  onOpenRecipe={openReviewedRecipe}
-/>
-
-{dialogResult && (
-  <RecipeDialog
-    result={dialogResult}
-    onClose={() => setSelectedRecipe(null)}
-    onRegenerate={() => setSelectedRecipe(null)}
-    progress={progress}
-    onProgress={setProgress}
-    favoriteIds={viewerFavorites ?? []}
-    onFavoritesChange={setViewerFavorites}
-  />
-)}
-</section>
-);
+      {dialogResult && (
+        <RecipeDialog
+          result={dialogResult}
+          onClose={() => setSelectedRecipe(null)}
+          onRegenerate={() => setSelectedRecipe(null)}
+          progress={progress}
+          onProgress={setProgress}
+          favoriteIds={viewerFavorites ?? []}
+          onFavoritesChange={setViewerFavorites}
+        />
+      )}
+    </section>
+  );
 }
 
 // The reviews this person wrote, newest first, five per page.
@@ -492,7 +492,7 @@ function ProfileReviews({
   const [page, setPage] = useState(1);
   const [attempt, setAttempt] = useState(0);
   const [data, setData] = useState<ReviewPage | null>(null);
-  
+
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>(
     'loading'
   );
