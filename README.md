@@ -19,6 +19,7 @@ Seal Team 5: Aidan, Ammara, Chloe, Jacob, Sahar.
 | UI prototype (Figma)               | [Storyboard-1](https://www.figma.com/design/bt7AqE4yvD7TB9anCqOMdd/Storyboard-1?node-id=0-1&t=mrxUZdsHRtguJ98J-1)                         |
 | CI runs                            | [GitHub Actions](https://github.com/seal-team-5/csc-3100-project/actions/workflows/ci-testing.yml)                                        |
 | Issues                             | [GitHub Issues](https://github.com/seal-team-5/csc-3100-project/issues?q=is%3Aissue)                                                      |
+| Sprint Boards                      | [Sprint 1](https://github.com/orgs/seal-team-5/projects/1) [Sprint 2](https://github.com/orgs/seal-team-5/projects/2) [Sprint 3](https://github.com/orgs/seal-team-5/projects/3) [Sprint 4](https://github.com/orgs/seal-team-5/projects/4) [Sprint 5](https://github.com/orgs/seal-team-5/projects/5) [Sprint 6](https://github.com/orgs/seal-team-5/projects/8) |
 
 The frontend and the API are deployed together on Vercel: the frontend is served from the site root and the API from `/api` on the same domain.
 
