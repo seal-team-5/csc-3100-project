@@ -237,18 +237,30 @@ The workflow in `.github/workflows/ci-testing.yml` runs on every push and pull r
 
 Installs Chromium, Firefox and WebKit, runs the Playwright tests against an instrumented build, and uploads the Playwright report and frontend coverage.
 
+**`deploy` job**
+
+Runs only for pushes to `main`, and only after `test-and-build` and `browser` both pass. It pulls the production settings from Vercel, builds with the Vercel CLI, and deploys the prebuilt output to production (see [Deployment](#deployment-vercel)).
+
 To see why a run failed, open the run under the repository's **Actions** tab and expand the failing step. Download the artifacts from the bottom of the run page for full reports.
 
 To add a required check before merging, go to **Settings → Branches → Branch protection rules** for `main` and require the `test-and-build` and `browser` checks.
 
 ## Deployment (Vercel)
 
-The app is deployed on Vercel through its GitHub integration:
+The app is deployed on Vercel by GitHub Actions, only after the tests pass:
 
 - **Frontend:** [https://recipe-me-one.vercel.app/](https://recipe-me-one.vercel.app/), served as static files from `packages/client/dist`.
 - **Backend API:** [https://recipe-me-one.vercel.app/api/](https://recipe-me-one.vercel.app/api/recipes?view=summary), the Express app running as one Vercel serverless function (`api/index.js`), reached through the `/api/*` rewrite in `vercel.json`.
 
-Pushes to `main` create a production deployment, and pull requests get preview deployments. The build steps are defined in `vercel.json` (`npm ci` for root and client, then `npm run build`).
+Every push to `main` runs the `test-and-build` and `browser` jobs. When both pass, the `deploy` job in `.github/workflows/ci-testing.yml` builds the project with the Vercel CLI and deploys it to production. If either test job fails, `deploy` is skipped and the live site does not change. Vercel's own automatic Git deployments are turned off (`git.deploymentEnabled` is `false` in `vercel.json`), so pull requests do not get automatic previews. The build steps are defined in `vercel.json` (`npm ci` for root and client, then `npm run build`).
+
+The `deploy` job needs these secrets in GitHub (**Settings → Secrets and variables → Actions**):
+
+| Secret              | Value                                                                        |
+| ------------------- | ---------------------------------------------------------------------------- |
+| `VERCEL_TOKEN`      | A Vercel access token, created at vercel.com/account/tokens                  |
+| `VERCEL_ORG_ID`     | The `orgId` from `.vercel/project.json` (run `npx vercel link` to create it) |
+| `VERCEL_PROJECT_ID` | The `projectId` from `.vercel/project.json`                                  |
 
 To check a deployment, run `npm run test:preview -- https://<deployment-url>`.
 
